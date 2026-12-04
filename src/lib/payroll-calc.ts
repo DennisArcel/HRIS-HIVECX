@@ -9,6 +9,12 @@
  * SSS / PhilHealth / Pag-IBIG follow the 2026 tables (employee shares, half per payslip) and are based on the
  * full monthly salary, not on the hours worked. Verify against the official circulars before real payroll use.
  *
+ * WITHHOLDING TAX is based on the MONTHLY salary, not on the hours worked:
+ *   taxable (monthly) = monthly salary − monthly SSS/PhilHealth/Pag-IBIG
+ *   tax (monthly)     = BIR monthly table (RR 11-2018 Annex E, TRAIN; unchanged for 2026) applied to that amount
+ *   tax per payslip   = monthly tax ÷ 2 (each cutoff takes half)
+ * Nothing is withheld while the monthly taxable amount is ₱20,833 or less (₱250,000 a year).
+ *
  * Employees receive a PAYSLIP. Independent contractors receive a SETTLEMENT (same maths, different name).
  */
 export type Contrib = { on: boolean; amt: number };
@@ -25,7 +31,7 @@ export type PayHours = { hours: number; days: number; leaveDays: number; absent:
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const PHP = (n: number) =>
   "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const WHT_MONTHLY_FREE = 20833;
+export const WHT_MONTHLY_FREE = 20833; // monthly taxable compensation up to this amount: no withholding
 
 export const WORK_DAYS = 20; // working days per month
 export const HOURS_PER_DAY = 8; // paid hours per day
@@ -39,7 +45,20 @@ export const isIC = (e: { worker_type: string }) => e.worker_type === "Independe
 /** Employees get a Payslip; independent contractors get a Settlement. */
 export const docName = (workerType: string) => (workerType === "Independent contractor" ? "Settlement" : "Payslip");
 
-/** BIR TRAIN withholding table, semi-monthly column: [over, base tax, rate on the excess] */
+/** BIR TRAIN withholding table, MONTHLY column: [over, base tax, rate on the excess] */
+const WHT_MONTHLY: [number, number, number][] = [
+  [666667, 183541.8, 0.35],
+  [166667, 33541.8, 0.3],
+  [66667, 8541.8, 0.25],
+  [33333, 1875, 0.2],
+  [20833, 0, 0.15],
+];
+export const whtMonthly = (t: number) => {
+  for (const [over, base, rate] of WHT_MONTHLY) if (t > over) return round2(base + (t - over) * rate);
+  return 0;
+};
+
+/** BIR TRAIN withholding table, semi-monthly column (kept for older callers; payroll now uses whtMonthly ÷ 2). */
 const WHT: [number, number, number][] = [
   [333333, 91770.7, 0.35],
   [83333, 16770.7, 0.3],
@@ -89,13 +108,20 @@ export function computePay(e: PayInput, adj: Adj, otHours = 0, hrs?: PayHours | 
     return a ? (a.on ? Math.max(0, +a.amt || 0) : 0) : isIC(e) ? 0 : def[k];
   };
   const sss = c("sss"), ph = c("ph"), pg = c("pg");
-  const taxable = Math.max(0, g - allow - sss - ph - pg);
-  const tx = whtSemi(taxable);
+
+  // Withholding tax: from the MONTHLY salary less the monthly contributions (each payslip carries half of them),
+  // then half of the monthly tax per payslip. It never exceeds what is left of the pay after contributions.
+  const taxableMonthly = Math.max(0, monthly - (sss + ph + pg) * 2);
+  const txMonthly = whtMonthly(taxableMonthly);
+  const tx = Math.min(round2(txMonthly / 2), Math.max(0, round2(g - sss - ph - pg)));
+  const taxable = round2(taxableMonthly / 2); // the per-cutoff share of the monthly taxable amount
   const ded = sss + ph + pg + tx;
   return {
     half: basic, // kept for older callers: basic pay for this cutoff
     basic, monthly, semi, rate, hoursPaid, capped: !!hrs && hrs.hours > MAX_CUTOFF_HOURS, hours: hrs ?? null,
-    allow, otHrs: otHours, ot, extras, extra, g, sss, ph, pg, taxable, tx, ded, net: g - ded, def, edited: !!adj,
+    allow, otHrs: otHours, ot, extras, extra, g, sss, ph, pg,
+    taxable, taxableMonthly, txMonthly, tx,
+    ded, net: g - ded, def, edited: !!adj,
   };
 }
 

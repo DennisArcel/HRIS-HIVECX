@@ -2,16 +2,17 @@
 import { supabaseServer } from "@/lib/supabase/server";
 import { makeToken } from "@/lib/qr";
 
-/** Test helper for the "Simulate a scan" box: returns a fresh signed code for the chosen employee. Admin-only. */
+/** Test helper for the "Simulate a scan" box: returns a fresh signed code for the chosen employee. Admin-only.
+ *  The code carries the employee's CURRENT qr_version, so it stays valid after "Generate new QR". */
 export async function simulateToken(employeeId: string): Promise<{ ok: boolean; text?: string; msg?: string }> {
   const sb = await supabaseServer();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return { ok: false, msg: "Unauthorized" };
   const { data: me } = await sb.from("profiles").select("role").eq("id", user.id).single();
   if (me?.role !== "admin") return { ok: false, msg: "Forbidden" };
-  const { data: emp } = await sb.from("profiles").select("id").eq("id", employeeId).eq("role", "employee").maybeSingle();
+  const { data: emp } = await sb.from("profiles").select("id, qr_version").eq("id", employeeId).eq("role", "employee").maybeSingle();
   if (!emp) return { ok: false, msg: "Unknown employee" };
-  return { ok: true, text: makeToken(emp.id) };
+  return { ok: true, text: makeToken(emp.id, Number(emp.qr_version) || 0) };
 }
 
 export type HistoryRow = { name: string; code: string | null; tin: string | null; tout: string | null; late: boolean; worked: string | null };

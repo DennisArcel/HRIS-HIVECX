@@ -159,12 +159,15 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
   const [histErr, setHistErr] = useState("");
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   // Test date/time for "Simulate a scan" only. Camera scans always use the real date and time.
+  // Time in is required; Time out is optional (when filled, a second scan is sent right after the first).
   const [simDate, setSimDate] = useState(todayIso);
-  const [simTime, setSimTime] = useState("");
-  const testing = (simDate && simDate !== todayIso) || !!simTime;
+  const [simIn, setSimIn] = useState("");
+  const [simOut, setSimOut] = useState("");
+  const testing = (simDate && simDate !== todayIso) || !!simIn || !!simOut;
 
-  async function handle(text: string, force: boolean, test?: { date?: string; time?: string }) {
-    if (busy.current) return;
+  /** Returns true when the server accepted the scan, so callers can chain a second scan. */
+  async function handle(text: string, force: boolean, test?: { date?: string; time?: string }): Promise<boolean> {
+    if (busy.current) return false;
     const id = text.split("|")[1] ?? text;               // only used for client-side de-duplication; the server verifies the signature
     let res: Log;
     let popNext: Pop | null = null;
@@ -195,6 +198,7 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
       if (popNext) { setNotice(null); setPop(popNext); }   // the employee popup already shows the problem in red
       else { setPop(null); setNotice(res); }
     }
+    return res.ok;
   }
   const handleRef = useRef(handle); handleRef.current = handle;
 
@@ -523,32 +527,61 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
           <select id="simE" value={sim} onChange={(e) => setSim(e.target.value)}>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.no ? ` · ${e.no}` : ""}</option>)}
           </select>
-          <div className="row" style={{ marginTop: 12, gap: 12, alignItems: "flex-end" }}>
-            <div style={{ flex: 1 }}>
+          <div className="row" style={{ marginTop: 12, gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 130px" }}>
               <label htmlFor="simD">Date<span style={{ color: "var(--bad)" }} aria-hidden="true"> *</span></label>
               <input id="simD" type="date" required aria-required="true" value={simDate} max={todayIso} onChange={(e) => setSimDate(e.target.value)} />
             </div>
-            <div style={{ flex: 1 }}>
-              <label htmlFor="simT">Time<span style={{ color: "var(--bad)" }} aria-hidden="true"> *</span></label>
-              <input id="simT" type="time" required aria-required="true" value={simTime} onChange={(e) => setSimTime(e.target.value)} />
+            <div style={{ flex: "1 1 110px" }}>
+              <label htmlFor="simIn">Time in<span style={{ color: "var(--bad)" }} aria-hidden="true"> *</span></label>
+              <input id="simIn" type="time" required aria-required="true" value={simIn} onChange={(e) => setSimIn(e.target.value)} />
+            </div>
+            <div style={{ flex: "1 1 110px" }}>
+              <label htmlFor="simOut">Time out</label>
+              <input id="simOut" type="time" value={simOut} onChange={(e) => setSimOut(e.target.value)} />
             </div>
           </div>
           <p className="mut" style={{ fontSize: 12.5, margin: "8px 0 0" }}>
-            Pick the date and time the scan will be saved as, to test attendance and payroll. The date and time are required.
-            First scan = clock in, second = clock out.
+            Pick the date and the times the scans will be saved as, to test attendance and payroll. Time in is required. Fill Time out too and a second scan (clock out) is sent right after the clock-in.
+            If the employee already has a clock-in on that date, the first scan counts as the clock-out instead.
           </p>
           {testing && (
             <div className="hintbox" style={{ marginTop: 10, color: "var(--warn)" }}>
-              Test scan: will be saved as {fromIso(simDate || todayIso)}{simTime ? ` at ${simTime}` : ""}. This is real attendance data.{" "}
+              Test scan: will be saved as {fromIso(simDate || todayIso)}{simIn ? ` · in ${simIn}` : ""}{simOut ? ` · out ${simOut}` : ""}. This is real attendance data.{" "}
               <button type="button" onClick={() => setSimDate(todayIso)}>Use today</button>
             </div>
           )}
           <div className="row" style={{ marginTop: 12 }}>
-            <button disabled={pending || !sim || !simDate || !simTime} title={!simDate ? "Pick a date first" : !simTime ? "Pick a time first" : undefined} onClick={() => start(async () => {
-              const r = await simulateToken(sim);
-              if (r.ok && r.text) await handle(r.text, true, { date: simDate && simDate !== todayIso ? simDate : "", time: simTime });
-              else setNotice({ ok: false, msg: r.msg ?? "Could not create a test code", t: hm(), d: ds() });
-            })}>{pending ? "Scanning…" : "Simulate scan"}</button>
+            <button
+              disabled={pending || !sim || !simDate || !simIn}
+              title={!simDate ? "Pick a date first" : !simIn ? "Pick a time in first" : undefined}
+              onClick={() => start(async () => {
+                if (simOut && simOut <= simIn) {
+                  setNotice({ ok: false, msg: "Time out must be later than time in.", t: hm(), d: ds() });
+                  return;
+                }
+                const date = simDate && simDate !== todayIso ? simDate : "";
+
+                // 1) clock in
+                const a = await simulateToken(sim);
+                if (!a.ok || !a.text) {
+                  setNotice({ ok: false, msg: a.msg ?? "Could not create a test code", t: hm(), d: ds() });
+                  return;
+                }
+                const okIn = await handle(a.text, true, { date, time: simIn });
+                if (!okIn || !simOut) return;   // stop if the clock-in was rejected, or no time out was given
+
+                // 2) clock out (a fresh signed code for the same employee)
+                const b = await simulateToken(sim);
+                if (!b.ok || !b.text) {
+                  setNotice({ ok: false, msg: b.msg ?? "Could not create a test code", t: hm(), d: ds() });
+                  return;
+                }
+                await handle(b.text, true, { date, time: simOut });
+              })}
+            >
+              {pending ? "Scanning…" : simOut ? "Simulate in + out" : "Simulate scan"}
+            </button>
           </div>
         </div>
       </div>

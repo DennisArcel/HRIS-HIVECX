@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { manilaNow } from "@/lib/dates";
 import {
-  DEFAULT_POLICY, computePay, t5, type Ctx, type Fix, type Leave, type PayAdj, type Period, type Rec, type Shift,
+  DEFAULT_POLICY, t5, type Ctx, type Fix, type Leave, type Period, type Rec, type Shift,
 } from "@/lib/employee-calc";
+import { computePay, type Adj } from "@/lib/payroll-calc";
+import { computeHours, type ShiftInfo } from "@/lib/pay-hours";
 
 /**
  * Everything the employee pages read comes through here, and EVERY query is scoped to the signed-in user's id
@@ -14,7 +16,10 @@ import {
 export type Profile = {
   id: string; role: string; full_name: string; email: string | null; hired_on: string;
   employee_no: string | null; username: string | null; position: string | null; department: string | null;
-  employment_status: string | null; salary: number | null; is_ic: boolean; birthday: string | null; phone: string | null;
+  employment_status: string | null;
+  salary: number | null;   // pay per cutoff (= monthly ÷ 2), kept for older callers
+  monthly: number | null;  // monthly salary: the source of truth (hourly rate = monthly ÷ 20 days ÷ 8 hrs)
+  is_ic: boolean; birthday: string | null; phone: string | null;
   address: string | null; emergency_contact: string | null; profile_complete: boolean | null;
 };
 
@@ -29,10 +34,16 @@ export const getPortal = cache(async () => {
   const shift: Shift = {
     name: sh.name ?? "Day Shift", start: t5(sh.start_time) ?? "09:00", end: t5(sh.end_time) ?? "18:00", rest: sh.rest_days ?? [0, 6],
   };
+  // New accounts store salary_monthly; older rows may only have salary_semi (per cutoff).
+  const monthly =
+    data.salary_monthly != null ? Number(data.salary_monthly) : data.salary_semi != null ? Number(data.salary_semi) * 2 : null;
   const me: Profile = {
     id: data.id, role: data.role, full_name: data.full_name, email: data.email, hired_on: data.hired_on,
     employee_no: data.employee_code, username: data.username, position: data.position, department: data.department,
-    employment_status: data.employment_status, salary: data.salary_semi, is_ic: data.worker_type === "Independent contractor",
+    employment_status: data.employment_status,
+    salary: monthly != null ? Math.round((monthly / 2) * 100) / 100 : null,
+    monthly,
+    is_ic: data.worker_type === "Independent contractor",
     birthday: data.birthday, phone: data.phone, address: data.address, emergency_contact: data.emergency_contact,
     profile_complete: data.profile_complete,
   };
@@ -90,17 +101,39 @@ export async function loadUpcoming(p: Portal) {
   return (data ?? []).map((x) => ({ d: x.on_date as string, t: x.name as string, k: "hol", s: "Non-working holiday" }));
 }
 
-/** Payslip maths for this employee: approved overtime (hr_requests) + HR edits (pay_adjustments, visible once the run is Processed). */
+/**
+ * Payslip maths for this employee, built exactly like the admin Payroll page:
+ * paid hours come from the clock (attendance), then hours × hourly rate, plus approved overtime and HR edits
+ * (pay_adjustments, visible once the run is Processed). The returned object also carries `hours` (the PayHours
+ * for the period), so the page can pass it to the payslip.
+ */
 export async function loadPayroll(p: Portal) {
-  const [ot, adj] = await Promise.all([
-    p.sb.from("hr_requests").select("request_date, overtime_hours").eq("employee_id", p.user.id).eq("status", "Approved").ilike("type", "overtime"),
+  const [c, ot, adj] = await Promise.all([
+    loadCtx(p),
+    p.sb.from("hr_requests").select("request_date, overtime_hours").eq("employee_id", p.user.id).eq("status", "Approved").ilike("type", "%overtime%"),
     p.sb.from("pay_adjustments").select("*").eq("employee_id", p.user.id),
   ]);
-  const salary = Number(p.me.salary ?? 0);
+  const shiftInfo: ShiftInfo = { start_time: c.shift.start, end_time: c.shift.end, rest_days: c.shift.rest };
+  const holidays = new Set(Object.keys(c.hols));
+  const attendance = Object.entries(c.recs).map(([work_date, r]) => ({ work_date, time_in: r.time_in, time_out: r.time_out }));
+  const leaves = c.leaves.filter((l) => l.status === "Approved").map((l) => ({ from_date: l.from_date, to_date: l.to_date }));
+  const worker = { salary_monthly: p.me.monthly, salary_semi: p.me.salary, worker_type: p.me.is_ic ? "Independent contractor" : "Employee" };
+
   return (per: Period) => {
     const otHrs = (ot.data ?? []).filter((r) => r.request_date >= per.from && r.request_date <= per.to)
       .reduce((a, r) => a + Number(r.overtime_hours ?? 0), 0);
-    const a = (adj.data ?? []).find((r) => r.period_from === per.from) as PayAdj & { period_from?: string } | undefined;
-    return computePay(salary, { ic: p.me.is_ic, otHrs, adj: a ?? null });
+    const a = (adj.data ?? []).find((r) => r.period_from === per.from) as unknown as Adj;
+    const hours = computeHours({
+      from: per.from,
+      to: per.to,
+      today: c.today,
+      hiredOn: c.hiredOn,
+      shift: shiftInfo,
+      holidays,
+      attendance,
+      leaves,
+      paidLeave: !p.me.is_ic, // contractors are paid for hours worked only
+    });
+    return computePay(worker, a ?? null, otHrs, hours);
   };
 }

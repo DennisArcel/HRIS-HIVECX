@@ -1,12 +1,13 @@
 /**
  * Pure employee-side calculations (no Supabase, no server imports) so both server pages and
  * client components can use them. Ported 1:1 from the prototype core.js (attendance, bonus, leave, payroll).
- * If lib/leave.ts / lib/payroll.ts already export equivalents, swap them in here: this is the only
- * place the employee pages get their numbers from.
+ * Payroll maths now lives in lib/payroll-calc.ts; computePay below is a thin wrapper around it so every page
+ * uses the same hourly-rate, overtime and withholding-tax rules.
  */
+import { computePay as computeCalc } from "./payroll-calc";
 
 /** HR-editable rules come from the `policy` table (see loadCtx); only the data window is fixed here. */
-export const POLICY = { dataStart: "2026-06-01", minMonth: "2026-06", maxMonth: "2026-12" };
+export const POLICY = { dataStart: "2026-06-01", minMonth: "2026-06", maxMonth: "2027-12" };
 export type Policy = { annual: number; bonus: number; lateMin: number; consec: number; includes: boolean };
 export const DEFAULT_POLICY: Policy = { annual: 15, bonus: 1.5, lateMin: 15, consec: 3, includes: false };
 
@@ -102,6 +103,11 @@ export function monthFacts(ym: string, c: Ctx) {
 
 /* ---------- monthly bonus (automatic, rule-driven) ---------- */
 export type BonusRow = ReturnType<typeof evalMonth>;
+/**
+ * A month earns the perfect-attendance bonus only when it has no absence and no leave day, and stays under the
+ * lateness limits. Any absence or any leave day (approved or not) voids it automatically.
+ * A pending attendance correction keeps the month on "Pending Evaluation" until HR decides it.
+ */
 export function evalMonth(ym: string, c: Ctx) {
   const f = monthFacts(ym, c);
   const ended = ym < c.today.slice(0, 7);
@@ -109,8 +115,10 @@ export function evalMonth(ym: string, c: Ctx) {
   if (!ended) { status = "Pending Evaluation"; reason = "Month in progress"; }
   else if (f.lateMin >= c.policy.lateMin) { status = "Voided"; reason = `Voided — ${c.policy.lateMin}-minute lateness threshold reached`; }
   else if (f.maxConsec >= c.policy.consec) { status = "Voided"; reason = `Voided — ${c.policy.consec} consecutive late days`; }
-  else if (!f.complete) { status = "Pending Evaluation"; reason = "Attendance records are incomplete"; }
   else if (f.pendingFix) { status = "Pending Evaluation"; reason = "Unresolved attendance issue"; }
+  else if (f.absent > 0) { status = "Voided"; reason = `Voided — ${f.absent} absence${f.absent === 1 ? "" : "s"}`; }
+  else if (f.leave > 0) { status = "Voided"; reason = `Voided — ${f.leave} leave day${f.leave === 1 ? "" : "s"} taken`; }
+  else if (!f.complete) { status = "Pending Evaluation"; reason = "Attendance records are incomplete"; }
   return { ym, status, reason, amount: status === "Qualified" ? c.policy.bonus : 0, ...f };
 }
 export function bonusRows(c: Ctx): BonusRow[] {
@@ -152,22 +160,25 @@ export function bal(c: Ctx) {
 }
 
 /* ---------- payroll (semi-monthly) ---------- */
-const WHT: [number, number, number][] = [[333333, 91770.7, 0.35], [83333, 16770.7, 0.3], [33333, 4270.7, 0.25], [16667, 937.5, 0.2], [10417, 0, 0.15]];
 export const RATES = { sss: 0.05, ph: 0.025, pg: 0.02 };
-const whtSemi = (t: number) => { for (const r of WHT) if (t > r[0]) return round2(r[1] + (t - r[0]) * r[2]); return 0; };
 type Adj = { on?: boolean; amt?: number } | null | undefined;
 export type PayAdj = { sss?: Adj; ph?: Adj; pg?: Adj; extras?: { label?: string; amt?: number }[] | null } | null;
-/** Same formula as the prototype's payWith(): overtime from approved hr_requests, HR edits from pay_adjustments. */
+/**
+ * Wrapper kept for older callers: basic pay is the fixed half-month salary (no clock hours).
+ * Hourly rate, overtime and withholding tax follow lib/payroll-calc.ts. For pay built from the clock
+ * (hours × hourly rate) call computePay from lib/payroll-calc.ts with the hours, as loadPayroll does.
+ */
 export function computePay(semi: number, o: { ic?: boolean; otHrs?: number; adj?: PayAdj } = {}) {
-  const adj = o.adj ?? null, half = semi, allow = Math.round(semi * 0.04);
-  const otHrs = o.otHrs ?? 0, ot = Math.round(otHrs * (semi / 22 / 8) * 1.25);
-  const extras = (adj?.extras ?? []).filter((x) => +(x.amt ?? 0) > 0).map((x) => ({ label: x.label || "Additional pay", amt: +(x.amt ?? 0) }));
-  const g = half + allow + ot + extras.reduce((a, x) => a + x.amt, 0);
-  const def = { sss: round2(semi * RATES.sss), ph: round2(semi * RATES.ph), pg: round2(semi * RATES.pg) };
-  const c = (k: "sss" | "ph" | "pg") => (adj?.[k] ? (adj[k]!.on ? Math.max(0, +(adj[k]!.amt ?? 0)) : 0) : o.ic ? 0 : def[k]);
-  const sss = c("sss"), ph = c("ph"), pg = c("pg");
-  const taxable = Math.max(0, g - allow - sss - ph - pg), tx = whtSemi(taxable), ded = sss + ph + pg + tx;
-  return { half, allow, otHrs, ot, extras, g, sss, ph, pg, taxable, tx, ded, net: g - ded };
+  const adj = o.adj ?? null;
+  const cell = (a: Adj) => (a ? { on: !!a.on, amt: +(a.amt ?? 0) } : undefined);
+  const r = computeCalc(
+    { salary_semi: semi, worker_type: o.ic ? "Independent contractor" : "Employee" },
+    adj
+      ? { sss: cell(adj.sss), ph: cell(adj.ph), pg: cell(adj.pg), extras: (adj.extras ?? []).map((x) => ({ label: x.label ?? "", amt: +(x.amt ?? 0) })) }
+      : null,
+    o.otHrs ?? 0,
+  );
+  return { ...r, extras: r.extras.filter((x) => +x.amt > 0).map((x) => ({ label: x.label || "Additional pay", amt: +x.amt })) };
 }
 export type Period = { slug: string; label: string; from: string; to: string; st: "Paid" | "Upcoming" };
 export function periods(today: string): Period[] {

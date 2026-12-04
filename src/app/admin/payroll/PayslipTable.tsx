@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Payslip, type SlipData } from "@/components/Payslip";
-import { PHP } from "@/lib/payroll-calc";
+import { PHP, type PayHours } from "@/lib/payroll-calc";
 
 export type SlipRow = {
   from: string;
@@ -13,11 +13,12 @@ export type SlipRow = {
   net: number;
   adj: SlipData["adj"];
   otHours: number;
+  hours: PayHours | null; // clocked hours for THIS pay period
 };
 
 const cls = (s: string) => (s === "Paid" || s === "Processed" ? "ok" : "wait");
 
-export function PayslipTable({ rows, me }: { rows: SlipRow[]; me: Omit<SlipData, "adj" | "otHours"> }) {
+export function PayslipTable({ rows, me }: { rows: SlipRow[]; me: Omit<SlipData, "adj" | "otHours" | "hours"> }) {
   const [open, setOpen] = useState<{ row: SlipRow; print: boolean } | null>(null);
   return (
     <>
@@ -50,7 +51,7 @@ export function PayslipTable({ rows, me }: { rows: SlipRow[]; me: Omit<SlipData,
       {open && (
         <Payslip
           key={open.row.from + open.print}
-          r={{ ...me, adj: open.row.adj, otHours: open.row.otHours }}
+          r={{ ...me, adj: open.row.adj, otHours: open.row.otHours, hours: open.row.hours }}
           period={open.row}
           autoPrint={open.print}
           onClose={() => setOpen(null)}

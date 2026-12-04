@@ -98,15 +98,15 @@ export function Payslip({
           {crow("sss", "SSS contribution (5%)")}
           {crow("ph", "PhilHealth contribution (2.5%)")}
           {crow("pg", "Pag-IBIG contribution (2%)")}
-          <div className="k">Taxable income (gross − allowances − contributions)</div><div className="v mut">{PHP(x.taxable)}</div>
-          <div className="k">Withholding tax</div><div className="v">−{PHP(x.tx)}</div>
+          <div className="k">Monthly taxable income (monthly salary − monthly contributions)</div><div className="v mut">{PHP(x.taxableMonthly)}</div>
+          <div className="k">Withholding tax (monthly {PHP(x.txMonthly)} ÷ 2)</div><div className="v">−{PHP(x.tx)}</div>
           <div className="k" style={{ fontWeight: 700, color: "var(--tx)" }}>Total deductions</div>
           <div className="v" style={{ fontWeight: 700 }}>−{PHP(x.ded)}</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginTop: 18, paddingTop: 14, borderTop: "2px solid var(--ac)" }}>
           <div><div className="fig">NET PAY</div><div className="net">{PHP(x.net)}</div></div>
           <div className="mut" style={{ fontSize: 12, maxWidth: "38ch" }}>
-            Withholding tax follows the BIR TRAIN semi-monthly table (nothing is withheld up to ₱10,417 taxable per cutoff). Allowances are treated as non-taxable de minimis benefits.
+            Withholding tax follows the BIR TRAIN monthly table, computed on the monthly salary less contributions and split equally across the two cutoffs (nothing is withheld up to ₱20,833 taxable per month). Allowances are treated as non-taxable de minimis benefits.
           </div>
         </div>
         <div className="mact no-print">
