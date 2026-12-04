@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { Modal } from "@/components/ui";
 import { fmtDate, initials, type Creds, type Row } from "@/lib/fmt";
 import { PHP, hourlyRate } from "@/lib/payroll-calc";
@@ -197,10 +197,42 @@ export function CreateEmployeeForm({ nextCode }: { nextCode: string }) {
   );
 }
 
+/** Centered popup: green "saved" message (closes by itself) or red error (stays longer). Always visible, even when a form is scrolled. */
+function Notice({ kind, title, msg, onClose }: { kind: "ok" | "bad"; title: string; msg?: string; onClose: () => void }) {
+  const cb = useRef(onClose);
+  cb.current = onClose;
+  useEffect(() => {
+    const t = setTimeout(() => cb.current(), kind === "ok" ? 2500 : 8000);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cb.current(); };
+    window.addEventListener("keydown", onKey);
+    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey); };
+  }, [kind]);
+  const color = kind === "ok" ? "var(--ok, #3ecf8e)" : "var(--bad, #ff6b6b)";
+  return (
+    <div
+      role={kind === "ok" ? "status" : "alertdialog"} aria-modal="true" aria-label={title}
+      onClick={(e) => { e.stopPropagation(); onClose(); }}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "min(380px, 100%)", background: "var(--panel, #181818)", border: `1px solid ${color}`, borderRadius: 20, padding: "26px 24px 20px", textAlign: "center" }}
+      >
+        <div style={{ width: 56, height: 56, margin: "0 auto 12px", borderRadius: "50%", border: `3px solid ${color}`, display: "grid", placeItems: "center", fontSize: 28, fontWeight: 700, color }}>
+          {kind === "ok" ? "✓" : "!"}
+        </div>
+        <h3 style={{ margin: "0 0 6px" }}>{title}</h3>
+        {msg && <p className="mut" style={{ margin: 0, fontSize: 14 }}>{msg}</p>}
+        <button type="button" onClick={onClose} style={{ marginTop: 14 }}>OK</button>
+      </div>
+    </div>
+  );
+}
+
 type SalaryRow = Row & { salary_monthly?: number | string | null };
 
 /** Admin-only edit form for one employee. Worker type is shown but locked: it is set when the account is created. */
-function EditEmployeeModal({ e, shifts, onClose }: { e: Row; shifts: Record<string, string>; onClose: () => void }) {
+function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Record<string, string>; onClose: () => void; onSaved: (name: string) => void }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
   const [ss, se] = (shifts[e.shift_id] ?? "09:00–18:00").split("–");
@@ -210,14 +242,27 @@ function EditEmployeeModal({ e, shifts, onClose }: { e: Row; shifts: Record<stri
     ev.preventDefault();
     const fd = new FormData(ev.currentTarget);
     setErr("");
+    // check the shift here first, so the message shows instantly
+    const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const a = String(fd.get("ss") ?? ""), b = String(fd.get("se") ?? "");
+    if (/^\d{2}:\d{2}$/.test(a) && /^\d{2}:\d{2}$/.test(b)) {
+      const len = toMin(b) - toMin(a);
+      if (len <= 0) return setErr("The shift must end later in the same day than it starts. Overnight shifts aren't supported yet.");
+      if (len < 480) return setErr(`A shift must be at least 8 hours long. This one is ${Math.floor(len / 60)} h ${len % 60} min: move the end time later or the start time earlier.`);
+    }
     start(async () => {
-      const r = await updateEmployee(e.id, fd);
-      if (r.error) return setErr(r.error);
-      onClose();
+      try {
+        const r = await updateEmployee(e.id, fd);
+        if (r.error) return setErr(r.error);
+        onSaved(String(fd.get("n") ?? e.full_name));
+      } catch {
+        setErr("Couldn't reach the server. Check your connection and try again.");
+      }
     });
   }
 
   return (
+    <>
     <Modal onClose={onClose}>
       <div className="fig">EDIT EMPLOYEE</div>
       <h3 style={{ margin: "6px 0 4px" }}>{e.full_name}</h3>
@@ -225,7 +270,6 @@ function EditEmployeeModal({ e, shifts, onClose }: { e: Row; shifts: Record<stri
         Changes are saved to the employee&apos;s record and logged in the audit trail.
       </p>
       <form onSubmit={onSubmit} noValidate>
-        {err && <p className="err-box"><span>{err}</span></p>}
         <div>
           <label htmlFor="eeC">Employee ID <span className="req">*</span></label>
           <input id="eeC" name="code" required autoComplete="off" defaultValue={e.employee_code ?? ""} />
@@ -291,6 +335,8 @@ function EditEmployeeModal({ e, shifts, onClose }: { e: Row; shifts: Record<stri
         </div>
       </form>
     </Modal>
+    {err && <Notice kind="bad" title="Couldn't save the changes" msg={err} onClose={() => setErr("")} />}
+    </>
   );
 }
 
@@ -298,7 +344,11 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
   const [pending, start] = useTransition();
   const [profile, setProfile] = useState<Row | null>(null);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);   // name of the employee just saved, for the success popup
   const [confirm, setConfirm] = useState<Row | null>(null);
+  const [typed, setTyped] = useState("");                       // what was typed in the "remove" confirmation
+  const [removed, setRemoved] = useState<string | null>(null);   // name of the employee just removed, for the popup
+  const [removeErr, setRemoveErr] = useState("");
   const [creds, setCreds] = useState<Creds | null>(null);
   const [msg, setMsg] = useState("");
   const [menu, setMenu] = useState<string | null>(null); // which row's "more" menu is open
@@ -421,7 +471,7 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
                             New temp password
                           </button>
                         )}
-                        <button role="menuitem" className="bad" onClick={() => { setMenu(null); setConfirm(e); }}>
+                        <button role="menuitem" className="bad" onClick={() => { setMenu(null); setTyped(""); setConfirm(e); }}>
                           Remove employee
                         </button>
                       </div>
@@ -471,22 +521,44 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
         </Modal>
       )}
 
-      {editing && <EditEmployeeModal key={editing.id} e={editing} shifts={shifts} onClose={() => setEditing(null)} />}
+      {editing && <EditEmployeeModal key={editing.id} e={editing} shifts={shifts} onClose={() => setEditing(null)} onSaved={(name) => { setEditing(null); setSaved(name); }} />}
+      {saved && <Notice kind="ok" title="Saved successfully" msg={`${saved}'s details were updated.`} onClose={() => setSaved(null)} />}
 
-      {confirm && (
-        <Modal>
-          <div className="fig">PLEASE CONFIRM</div>
-          <h3 style={{ marginTop: 10 }}>
-            Remove {confirm.full_name}? Their account and all their records will be deleted.
-          </h3>
-          <div className="mact">
-            <button onClick={() => setConfirm(null)}>Cancel</button>
-            <button className="pri" onClick={() => { const id = confirm.id; setConfirm(null); run(() => removeEmployee(id)); }}>
-              Remove
-            </button>
-          </div>
-        </Modal>
-      )}
+      {confirm && (() => {
+        const word = confirm.employee_code || "REMOVE";               // what must be typed to unlock the button
+        const ready = typed.trim().toLowerCase() === word.toLowerCase();
+        return (
+          <Modal onClose={() => setConfirm(null)}>
+            <div className="fig" style={{ color: "var(--bad, #ff6b6b)" }}>REMOVE EMPLOYEE</div>
+            <h3 style={{ marginTop: 10 }}>Remove {confirm.full_name}?</h3>
+            <p className="mut" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
+              This permanently deletes their account and all their records. It can&apos;t be undone.
+            </p>
+            <label htmlFor="rmC">Type <b>{word}</b> to confirm</label>
+            <input id="rmC" value={typed} onChange={(ev) => setTyped(ev.target.value)} autoComplete="off" placeholder={word} />
+            <div className="mact">
+              <button type="button" onClick={() => setConfirm(null)}>Cancel</button>
+              <button
+                type="button" disabled={!ready || pending}
+                style={{ background: "var(--bad, #ff6b6b)", color: "#fff", border: 0, opacity: ready ? 1 : 0.45, cursor: ready ? "pointer" : "not-allowed" }}
+                onClick={() => {
+                  const { id, full_name } = confirm;
+                  setConfirm(null);
+                  start(async () => {
+                    const r = await removeEmployee(id);
+                    if (r.error) setRemoveErr(r.error);
+                    else setRemoved(full_name);
+                  });
+                }}
+              >
+                Remove permanently
+              </button>
+            </div>
+          </Modal>
+        );
+      })()}
+      {removed && <Notice kind="ok" title="Employee removed" msg={`${removed}'s account and records were deleted.`} onClose={() => setRemoved(null)} />}
+      {removeErr && <Notice kind="bad" title="Couldn't remove the employee" msg={removeErr} onClose={() => setRemoveErr("")} />}
 
       {creds && <CredsModal c={creds} created={false} onClose={() => setCreds(null)} />}
     </>

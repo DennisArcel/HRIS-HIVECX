@@ -20,7 +20,11 @@ export default async function EmployeeProfile() {
 
   // Profile picture (set from the camera button on the avatar below).
   const sb = await supabaseServer();
-  const { data: av } = await sb.from("profiles").select("avatar_path").eq("id", user.id).single();
+  const { data: av } = await sb.from("profiles").select("avatar_path, emergency_contact_relationship").eq("id", user.id).single();
+  const ecRel = (av?.emergency_contact_relationship as string | null) ?? "";
+  // emergency_contact is stored as "Name · phone"; show it as "Name (Relationship) · phone"
+  const [ecName, ...ecRest] = (e.emergency_contact ?? "").split("·");
+  const ecLine = e.emergency_contact ? `${ecName.trim()}${ecRel ? ` (${ecRel})` : ""}${ecRest.length ? " · " + ecRest.join("·").trim() : ""}` : "—";
   const photo = av?.avatar_path ? (await signPaths(sb, [av.avatar_path]))[av.avatar_path] : undefined;
 
   return (
@@ -40,7 +44,7 @@ export default async function EmployeeProfile() {
               </div>
             </div>
           </div>
-          <ContactForm ph={e.phone ?? ""} email={e.email ?? user.email ?? ""} addr={e.address ?? ""} ec={e.emergency_contact ?? ""} />
+          <ContactForm ph={e.phone ?? ""} email={e.email ?? user.email ?? ""} addr={e.address ?? ""} ec={e.emergency_contact ?? ""} ecr={ecRel} />
         </div>
       </div>
       <div className="grid g2 mt">
@@ -51,7 +55,7 @@ export default async function EmployeeProfile() {
           <Fld label="Birthday" locked>{e.birthday ? shortDate(e.birthday) : "—"}</Fld>
           <Fld label="Contact number">{dash(e.phone)}</Fld>
           <Fld label="Address">{dash(e.address)}</Fld>
-          <Fld label="Emergency contact">{dash(e.emergency_contact)}</Fld>
+          <Fld label="Emergency contact">{ecLine}</Fld>
         </div>
         <div className="card">
           <div className="fig">EMPLOYMENT INFORMATION</div><h3 style={{ marginTop: 4 }}>Your role</h3>

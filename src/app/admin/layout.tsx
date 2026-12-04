@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { signOut } from "@/app/signin/actions";
@@ -26,12 +27,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <div className="shell">
       <aside className="side" aria-label="Sidebar">
-        <div className="brand">
+        <Link href="/admin/dashboard" className="brand" aria-label="Hive HRIS: go to dashboard" style={{ color: "inherit", textDecoration: "none" }}>
           <i />
           <span>
             Hive HRIS<small>HR admin</small>
           </span>
-        </div>
+        </Link>
         <SideNav />
         <div className="sidefoot">
           <div className="who">

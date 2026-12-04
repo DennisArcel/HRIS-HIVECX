@@ -54,8 +54,11 @@ export function TopBar({ notis }: { notis: Noti[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [, start] = useTransition();
+  // Notifications clicked in this session count as read right away (the counter doesn't wait for the server round trip).
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const isRead = (n: Noti) => n.read || seen.has(String(n.id));
   const page = EMPLOYEE_NAV.find((n) => path === n.href || path.startsWith(n.href + "/"))?.label ?? "";
-  const unread = notis.filter((n) => !n.read).length;
+  const unread = notis.filter((n) => !isRead(n)).length;
 
   function toggleTheme() {
     const root = document.documentElement;
@@ -83,15 +86,19 @@ export function TopBar({ notis }: { notis: Noti[] }) {
         <div className="bellp" role="dialog" aria-label="Notifications">
           <div className="row between" style={{ margin: "0 0 6px" }}>
             <div className="fig">NOTIFICATIONS · {notis.length}</div>
-            <button className="sm" onClick={() => start(async () => { await markAllRead(); router.refresh(); })}>Mark all read</button>
+            <button className="sm" onClick={() => { setSeen(new Set(notis.map((n) => String(n.id)))); start(async () => { await markAllRead(); router.refresh(); }); }}>Mark all read</button>
           </div>
           {notis.length === 0 && <p className="mut">All caught up.</p>}
           {notis.map((n) => (
-            <button key={n.id} className={"nitem" + (n.read ? "" : " unread")}
-              onClick={() => start(async () => {
-                await markRead(String(n.id)); setOpen(false);
-                if (n.link) router.push(n.link); else router.refresh();
-              })}>
+            <button key={n.id} className={"nitem" + (isRead(n) ? "" : " unread")}
+              onClick={() => {
+                setSeen((prev) => new Set(prev).add(String(n.id)));   // counter and dot clear immediately
+                setOpen(false);
+                start(async () => {
+                  await markRead(String(n.id));
+                  if (n.link) router.push(n.link); else router.refresh();
+                });
+              }}>
               <span className="nd" /><Icon name={NOTI_ICON[n.kind] ?? "info"} />
               <span style={{ flex: 1 }}><b>{n.title}</b><span>{n.body}</span><time>{ago(n.created_at)}</time></span>
             </button>

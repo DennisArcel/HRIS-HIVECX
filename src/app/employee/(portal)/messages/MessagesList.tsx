@@ -86,7 +86,7 @@ export function MessagesList({
     <div className={"chat" + (open ? " has-sel" : "")}>
       <ChatStyles />
       <aside className="chat-side">
-        <h2>Recent Messages</h2>
+        <h2>Messages</h2>
         <label className="chat-search">
           <Icon name="search" />
           <input placeholder="Search here..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search messages" />

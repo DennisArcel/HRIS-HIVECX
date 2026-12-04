@@ -24,8 +24,6 @@ export default async function MessagesPage() {
       <div className="eyebrow">My workspace / Messages</div>
       <h1>
         Messages
-        <br />
-        <em>from HR.</em>
       </h1>
       <p className="lead">Chat with HR here. Their messages also show in the bell at the top.</p>
       <MessagesList

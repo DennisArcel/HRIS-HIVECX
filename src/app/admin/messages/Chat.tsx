@@ -123,7 +123,7 @@ export function Chat({ employees, sent, replies }: { employees: Emp[]; sent: Sen
     <div className={"chat" + (sel ? " has-sel" : "")}>
       <ChatStyles />
       <aside className="chat-side">
-        <h2>Recent Messages</h2>
+        <h2>Messages</h2>
         <label className="chat-search">
           <Icon name="search" />
           <input placeholder="Search employee..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search employees" />

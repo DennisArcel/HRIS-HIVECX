@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getPortal, loadNotifications } from "@/lib/employee-data";
 import { SideNav, TopBar } from "@/components/employee-chrome";
 
@@ -10,7 +11,14 @@ export default async function PortalLayout({ children }: { children: React.React
   return (
     <div className="shell">
       <aside className="side" aria-label="Sidebar">
-        <div className="brand"><i></i><span>Hive HRIS<small>Employee portal</small></span></div>
+        <Link
+          href="/employee/home"
+          className="brand"
+          aria-label="Hive HRIS: go to home"
+          style={{ color: "inherit", textDecoration: "none" }}
+        >
+          <i></i><span>Hive HRIS<small>Employee portal</small></span>
+        </Link>
         <SideNav name={p.me.full_name} role={p.me.position ?? "Employee"} />
       </aside>
       <div className="main">

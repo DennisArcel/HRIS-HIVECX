@@ -116,7 +116,7 @@ function Slip({ r, period, onClose, onEdit }: { r: PRow; period: Period; onClose
   );
 }
 
-function EditSlip({ r, period, holidays, onClose }: { r: PRow; period: Period; holidays: Hol[]; onClose: () => void }) {
+function EditSlip({ r, period, holidays, onClose, onSaved }: { r: PRow; period: Period; holidays: Hol[]; onClose: () => void; onSaved: () => void }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
   const doc = docName(r.workerType);
@@ -151,7 +151,7 @@ function EditSlip({ r, period, holidays, onClose }: { r: PRow; period: Period; h
         employeeId: r.id, periodFrom: period.from, salary: num(sal),
         sss: draft!.sss!, ph: draft!.ph!, pg: draft!.pg!, extras: draft!.extras!,
       });
-      if (res.error) setErr(res.error); else onClose();
+      if (res.error) setErr(res.error); else onSaved();
     });
   const reset = () =>
     start(async () => {
@@ -267,6 +267,7 @@ function EditSlip({ r, period, holidays, onClose }: { r: PRow; period: Period; h
 export function PayrollTable({ rows, period, locked, holidays }: { rows: PRow[]; period: Period; locked: boolean; holidays: Hol[] }) {
   const [view, setView] = useState<PRow | null>(null);
   const [edit, setEdit] = useState<PRow | null>(null);
+  const [saved, setSaved] = useState<{ name: string; doc: string } | null>(null);
   // always show the freshest data after a save/refresh
   const fresh = (r: PRow | null) => (r ? rows.find((x) => x.id === r.id) ?? r : null);
 
@@ -342,7 +343,31 @@ export function PayrollTable({ rows, period, locked, holidays }: { rows: PRow[];
         </table>
       </div>
       {view && <Slip r={fresh(view)!} period={period} onClose={() => setView(null)} onEdit={locked ? undefined : () => { setEdit(view); setView(null); }} />}
-      {edit && <EditSlip key={edit.id + JSON.stringify(fresh(edit)!.adj) + fresh(edit)!.monthly + fresh(edit)!.hours.hours} r={fresh(edit)!} period={period} holidays={holidays} onClose={() => setEdit(null)} />}
+      {edit && <EditSlip key={edit.id + JSON.stringify(fresh(edit)!.adj) + fresh(edit)!.monthly + fresh(edit)!.hours.hours} r={fresh(edit)!} period={period} holidays={holidays} onClose={() => setEdit(null)}
+        onSaved={() => { setSaved({ name: edit.name, doc: docName(edit.workerType) }); setEdit(null); }} />}
+      {saved && (
+        <Modal>
+          <div style={{ textAlign: "center" }}>
+            <div
+              aria-hidden
+              style={{
+                width: 52, height: 52, borderRadius: "50%", margin: "4px auto 14px", display: "grid", placeItems: "center",
+                fontSize: 26, fontWeight: 700, color: "var(--ok, #3ecf8e)", border: "2px solid var(--ok, #3ecf8e)",
+              }}
+            >
+              ✓
+            </div>
+            <div className="fig">SAVED</div>
+            <h3 style={{ marginTop: 8 }}>{saved.doc} saved successfully</h3>
+            <p className="mut" style={{ fontSize: 13, margin: "6px 0 0" }}>
+              The changes to {saved.name}&apos;s {saved.doc.toLowerCase()} for {period.label} have been saved.
+            </p>
+          </div>
+          <div className="mact" style={{ justifyContent: "center" }}>
+            <button className="pri" autoFocus onClick={() => setSaved(null)}>OK</button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

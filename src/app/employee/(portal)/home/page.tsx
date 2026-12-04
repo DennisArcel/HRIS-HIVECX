@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { getPortal, loadAnnouncements, loadCtx, loadNotifications, loadUpcoming } from "@/lib/employee-data";
-import { bal, longDate, monthFacts, monthLabel, shortDate, ago } from "@/lib/employee-calc";
+import { bal, longDate, monthFacts, monthLabel, shortDate } from "@/lib/employee-calc";
 import { Mini } from "@/components/employee-ui";
-import { Icon } from "@/components/Icon";
-import { MarkAllReadButton } from "./MarkAllReadButton";
+import { RecentNotifications } from "./RecentNotifications";
 
 export const dynamic = "force-dynamic";
 
@@ -91,16 +90,7 @@ export default async function EmployeeHome() {
           </div>
         </div>
         <div className="card">
-          <div className="cardhd"><div><div className="fig">RECENT NOTIFICATIONS</div><h3>Latest activity</h3></div><MarkAllReadButton /></div>
-          <div>
-            {notis.map((n) => (
-              <Link key={n.id} href={n.link ?? "/employee/home"} className={"nitem" + (n.read ? "" : " unread")}>
-                <span className="nd" /><Icon name="info" />
-                <span style={{ flex: 1 }}><b>{n.title}</b><span>{n.body}</span><time>{ago(n.created_at)}</time></span>
-              </Link>
-            ))}
-            {notis.length === 0 && <p className="mut">All caught up.</p>}
-          </div>
+          <RecentNotifications notis={notis} />
         </div>
       </div>
     </>

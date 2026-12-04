@@ -46,7 +46,15 @@ export default async function AdminQrPage() {
             <span>
               <b>{e.full_name}</b> <span className="mut">· {e.role}</span>
             </span>
-            <EmployeeQr id={e.id} name={e.full_name} />
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <EmployeeQr id={e.id} name={e.full_name} />
+              <Link
+                href={`/admin/qr/print?id=${e.id}`}
+                style={{ border: "1px solid var(--bd, #333)", color: "var(--tx)", padding: "6px 14px", borderRadius: 999, textDecoration: "none", fontSize: 14 }}
+              >
+                Print
+              </Link>
+            </span>
           </div>
         ))}
         {!error && (data ?? []).length === 0 && <p className="mut">No employees found.</p>}

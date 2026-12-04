@@ -11,6 +11,8 @@ const fail = (msg: string): Result => ({ ok: false, msg });
 const done = (msg: string, path?: string): Result => { if (path) revalidatePath(path); return { ok: true, msg }; };
 const digits = (s: string) => s.replace(/\D/g, "");
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+// the emergency contact is saved as "Name · phone", so the name must not contain the "·" separator itself
+const noDot = (s: string) => s.replace(/·/g, " ").replace(/\s+/g, " ").trim();
 
 /** Every action re-reads the user from the session. The employee id is NEVER taken from the form. */
 
@@ -62,12 +64,17 @@ export async function submitFix(f: FormData): Promise<Result> {
 /* ---------------- profile ---------------- */
 export async function updateContact(f: FormData): Promise<Result> {
   const p = await getPortal();
-  const phone = str(f, "ph"), email = str(f, "email"), addr = str(f, "addr"), ec = str(f, "ec");
+  const phone = str(f, "ph"), email = str(f, "email"), addr = str(f, "addr");
+  const ecn = noDot(str(f, "ecn")), ecr = noDot(str(f, "ecr")).slice(0, 40), ecp = str(f, "ecp");
   if (!phone) return fail("Contact number is required.");
   if (!z.string().email().safeParse(email).success) return fail("Enter a valid email address.");
   if (!addr) return fail("Address is required.");
-  if (!ec) return fail("Emergency contact is required.");
-  const { error } = await p.sb.from("profiles").update({ phone, address: addr, emergency_contact: ec }).eq("id", p.user.id);
+  if (ecn.length < 2) return fail("Enter your emergency contact's name.");
+  if (ecr.length < 2) return fail("Enter your emergency contact's relationship to you.");
+  if (digits(ecp).length < 7 || digits(ecp).length > 13) return fail("Enter a valid emergency contact number.");
+  const { error } = await p.sb.from("profiles")
+    .update({ phone, address: addr, emergency_contact: `${ecn} · ${ecp}`, emergency_contact_relationship: ecr })
+    .eq("id", p.user.id);
   if (error) return fail("Could not save your details.");
   if (email !== p.me.email) {
     const r = await p.sb.auth.updateUser({ email });
@@ -126,7 +133,7 @@ export async function completeSetup(f: FormData): Promise<Result> {
   const p = await getPortal();
   if (p.me.profile_complete) redirect("/employee/home");
   if (!f.get("ok")) return fail("Please confirm that the details HR entered are correct.");
-  const bd = str(f, "bd"), ph = str(f, "ph"), addr = str(f, "addr"), ecn = str(f, "ecn"), ecp = str(f, "ecp");
+  const bd = str(f, "bd"), ph = str(f, "ph"), addr = str(f, "addr"), ecn = noDot(str(f, "ecn")), ecr = noDot(str(f, "ecr")).slice(0, 40), ecp = str(f, "ecp");
   const pw = String(f.get("new") ?? ""), rep = String(f.get("rep") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(bd) || bd > p.today) return fail("Enter a valid birthday.");
   const age = +p.today.slice(0, 4) - +bd.slice(0, 4) - (p.today.slice(5) < bd.slice(5) ? 1 : 0);
@@ -134,12 +141,13 @@ export async function completeSetup(f: FormData): Promise<Result> {
   if (digits(ph).length < 10 || digits(ph).length > 13) return fail("Enter a valid contact number (10–13 digits).");
   if (addr.length < 5) return fail("Enter your home address.");
   if (ecn.length < 2) return fail("Enter your emergency contact's name.");
+  if (ecr.length < 2) return fail("Enter your emergency contact's relationship to you.");
   if (digits(ecp).length < 7 || digits(ecp).length > 13) return fail("Enter a valid emergency contact number.");
   const rule = pwRules(pw); if (rule) return fail(rule);
   if (pw !== rep) return fail("The two passwords don't match.");
   // 1) save the personal details FIRST, so a bad column can never leave the password changed but the profile unsaved
   const det = await p.sb.from("profiles").update({
-    birthday: bd, phone: ph, address: addr, emergency_contact: `${ecn} · ${ecp}`,
+    birthday: bd, phone: ph, address: addr, emergency_contact: `${ecn} · ${ecp}`, emergency_contact_relationship: ecr,
   }).eq("id", p.user.id);
   if (det.error) {
     console.error("[completeSetup] profile update failed:", det.error);
