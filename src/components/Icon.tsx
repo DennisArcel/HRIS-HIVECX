@@ -4,6 +4,7 @@ const BELL = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 2
 const USER = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.6 4-5.3 7.5-5.3s6.2 1.7 7.5 5.3"/>';
 const MSG = '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4H5.5A1.5 1.5 0 0 1 4 14.5z"/>';
 const X = '<path d="M6 6l12 12M18 6 6 18"/>';
+const DOC = '<path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19M9.5 12.5h6M9.5 16h6"/>';
 
 const IP: Record<string, string> = {
   home: '<path d="M4 11 12 4l8 7"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/>',
@@ -23,6 +24,9 @@ const IP: Record<string, string> = {
   msg: MSG, message: MSG, messages: MSG, chat: MSG,
   zap: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/>',
+
+  /* document / file icon, used by the Documents menu item */
+  doc: DOC, docs: DOC, document: DOC, documents: DOC, file: DOC,
 
   /* added: month arrows, notification bell, profile, close (with common aliases) */
   left: LEFT, prev: LEFT, chevl: LEFT, "chevron-left": LEFT, "arrow-left": LEFT,

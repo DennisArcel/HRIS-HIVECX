@@ -58,7 +58,7 @@ export function TopBar() {
 
   return (
     <header className="bar">
-      <button
+      <button suppressHydrationWarning
         className="ib burger"
         aria-label="Toggle menu"
         onClick={() => document.body.classList.toggle("menu-open")}
@@ -69,7 +69,7 @@ export function TopBar() {
         Hive HRIS · <b>{page}</b>
       </div>
       <div className="sp" />
-      <button className="ib" aria-label="Toggle colour theme" onClick={toggleTheme}>
+      <button suppressHydrationWarning className="ib" aria-label="Toggle colour theme" onClick={toggleTheme}>
         <Icon name="moon" />
       </button>
     </header>

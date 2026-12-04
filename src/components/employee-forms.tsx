@@ -36,7 +36,7 @@ function ActionForm({
         <div className={"full " + (res.ok ? "hintbox" : "err-box")} role={res.ok ? "status" : "alert"}
           style={res.ok ? { color: "var(--ok)" } : { color: "var(--bad)" }}>{res.msg}</div>
       )}
-      <div className="full"><button className="pri wide" type="submit" disabled={pending}>{pending ? "Working…" : submit}</button></div>
+      <div className="full"><button suppressHydrationWarning className="pri wide" type="submit" disabled={pending}>{pending ? "Working…" : submit}</button></div>
     </form>
   );
 }
@@ -47,8 +47,8 @@ function PwField({ id, name, label, auto }: { id: string; name: string; label: s
     <div>
       <label htmlFor={id}>{label} <span className="req">*</span></label>
       <div className="pw">
-        <input id={id} name={name} type={show ? "text" : "password"} autoComplete={auto} required />
-        <button type="button" onClick={() => setShow((s) => !s)}>{show ? "Hide" : "Show"}</button>
+        <input suppressHydrationWarning id={id} name={name} type={show ? "text" : "password"} autoComplete={auto} required />
+        <button suppressHydrationWarning type="button" onClick={() => setShow((s) => !s)}>{show ? "Hide" : "Show"}</button>
       </div>
     </div>
   );
@@ -96,7 +96,7 @@ export function FixForm({ today }: { today: string }) {
 /* ---------------- profile ---------------- */
 export function ContactForm({ ph, email, addr, ec }: { ph: string; email: string; addr: string; ec: string }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <button className="pri" onClick={() => setOpen(true)}><Icon name="edit" /> Edit contact details</button>;
+  if (!open) return <button suppressHydrationWarning className="pri" onClick={() => setOpen(true)}><Icon name="edit" /> Edit contact details</button>;
   return (
     <div className="card" style={{ width: "100%", marginTop: 14 }}>
       <div className="fig">EDIT CONTACT DETAILS</div>
@@ -128,7 +128,7 @@ export function SignOutOthersButton() {
   const [msg, setMsg] = useState("");
   return (
     <>
-      <button className="sm dngr" disabled={pending} onClick={() => { if (confirm("Sign out all other sessions and devices?")) start(async () => setMsg((await signOutOthers()).msg)); }}>
+      <button suppressHydrationWarning className="sm dngr" disabled={pending} onClick={() => { if (confirm("Sign out all other sessions and devices?")) start(async () => setMsg((await signOutOthers()).msg)); }}>
         Sign out other sessions
       </button>
       {msg && <span className="mut" style={{ fontSize: 12.5 }}>{msg}</span>}

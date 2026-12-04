@@ -8,6 +8,8 @@ import { FixForm } from "@/components/employee-forms";
 
 export const dynamic = "force-dynamic";
 
+const dur = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
+
 const ST_LABEL: Record<string, string> = {
   on: "On time", late: "Late", absent: "Absent", rest: "Rest day", hol: "Holiday", inc: "Incomplete",
   none: "Not yet recorded", future: "Scheduled", leave: "Approved leave",
@@ -24,11 +26,11 @@ function ShiftCard({ c }: { c: Ctx }) {
     status = off ? off + " — not scheduled" : "Not clocked in yet"; cls = off ? "info" : "";
   } else if (!r.time_out) {
     const late = off ? 0 : Math.max(0, mins(r.time_in) - mins(sh.start));
-    status = off ? `Clocked in · ${off} work` : late > 0 ? `Clocked in · Late by ${late} min` : "Clocked in · On time";
+    status = off ? `Clocked in · ${off} work` : late > 0 ? `Clocked in · Late by ${dur(late)}` : "Clocked in · On time";
     cls = late > 0 ? "wait" : "ok";
   } else {
     const late = off ? 0 : Math.max(0, mins(r.time_in) - mins(sh.start)), hrs = Math.max(0, mins(r.time_out) - mins(r.time_in));
-    status = `Shift complete · ${Math.floor(hrs / 60)}h ${hrs % 60}m worked${off ? ` · ${off} work` : late ? ` · ${late} min late` : " · On time"}`;
+    status = `Shift complete · ${Math.floor(hrs / 60)}h ${hrs % 60}m worked${off ? ` · ${off} work` : late ? ` · ${dur(late)} late` : " · On time"}`;
     cls = late > 0 ? "wait" : "ok";
   }
   return (
@@ -74,12 +76,12 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
       k, n: d, st: s.st, label: ST_LABEL[s.st], sub, today: k === c.today,
       rows: [
         ["Date", longDate(k)],
-        ["Attendance status", ST_LABEL[s.st] + (s.st === "late" ? ` · ${s.late} min late` : "")],
+        ["Attendance status", ST_LABEL[s.st] + (s.st === "late" ? ` · ${dur(s.late)} late` : "")],
         ["Scheduled shift", `${c.shift.name} · ${c.shift.start} – ${c.shift.end}`],
         ["Actual clock-in", r?.time_in ?? "—"],
         ["Actual clock-out", r?.time_out ?? "—"],
         ["Total working hours", worked > 0 ? `${Math.floor(worked / 60)}h ${worked % 60}m` : "—"],
-        ["Late minutes", s.st === "late" ? `${s.late} min` : "0"],
+        ["Late by", s.st === "late" ? dur(s.late) : "0m"],
         ["Notes", r?.note ?? (s.st === "leave" ? "On approved leave — no clock record" : s.st === "hol" ? c.hols[k] : s.st === "rest" ? "Scheduled rest day" : "None")],
       ],
       fixes: c.fixes.filter((f) => f.work_date === k).map((f) => ({ type: f.type, status: f.status, reason: f.reason, remarks: f.remarks })),
@@ -101,7 +103,7 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
         <Stat f="THIS MONTH" t="Late days" v={<span style={{ color: "var(--warn)" }}>{mf.late}</span>} />
         <Stat f="THIS MONTH" t="Absences" v={<span style={{ color: "var(--bad)" }}>{mf.absent}</span>} />
         <Stat f="THIS MONTH" t="On leave" v={<span style={{ color: "var(--leave)" }}>{mf.leave}</span>} />
-        <Stat f="THIS MONTH" t="Late minutes" v={<>{mf.lateMin}<span style={{ fontSize: ".5em" }}> min</span></>} />
+        <Stat f="THIS MONTH" t="Total late time" v={dur(mf.lateMin)} />
         <Stat f="THIS MONTH" t="Incomplete" v={<span style={{ color: "var(--inc)" }}>{mf.inc}</span>} />
         <Stat f="THIS MONTH" t="Workdays" v={mf.total} />
       </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { PHP, type computePay } from "@/lib/payroll-calc";
+import { MAX_CUTOFF_HOURS, PHP, type computePay } from "@/lib/payroll-calc";
 import { fmtDate } from "@/lib/fmt";
 
 type Calc = ReturnType<typeof computePay>;
@@ -24,6 +24,7 @@ export type SlipMe = {
   contractor: boolean;
 };
 
+const hrs = (n: number) => n.toFixed(2).replace(/\.?0+$/, "") || "0";
 const tagCls = (s: string) => (s === "Processed" ? "ok" : "wait");
 
 export default function PayslipsClient({ rows, me }: { rows: SlipRow[]; me: SlipMe }) {
@@ -88,7 +89,7 @@ export default function PayslipsClient({ rows, me }: { rows: SlipRow[]; me: Slip
         createPortal(
           <div id="md">
             <div className="mb" onClick={() => setOpen(null)}>
-              <div className="mc wide" role="dialog" aria-modal="true" aria-label="Payslip" onClick={(e) => e.stopPropagation()}>
+              <div className="mc wide" role="dialog" aria-modal="true" aria-label={me.contractor ? "Settlement" : "Payslip"} onClick={(e) => e.stopPropagation()}>
                 <Slip me={me} row={open} x={open.calc} onClose={() => setOpen(null)} onPrint={printSlip} />
               </div>
             </div>
@@ -115,7 +116,7 @@ function Slip({ me, row, x, onClose, onPrint }: { me: SlipMe; row: SlipRow; x: C
     <div className="slipdoc print-area">
       <div className="sphd">
         <div>
-          <div className="fig">PAYSLIP</div>
+          <div className="fig">{me.contractor ? "SETTLEMENT" : "PAYSLIP"}</div>
           <h3 style={{ marginTop: 6 }}>{me.name}</h3>
           <div className="mut" style={{ fontSize: 13 }}>
             {me.code} · {me.position} · {me.department}{me.contractor ? " · Independent contractor" : ""}
@@ -129,7 +130,7 @@ function Slip({ me, row, x, onClose, onPrint }: { me: SlipMe; row: SlipRow; x: C
 
       <div className="fig" style={{ marginTop: 14 }}>EARNINGS</div>
       <div className="docgrid">
-        <div className="k">Basic pay (semi-monthly)</div><div className="v">{PHP(x.half)}</div>
+        <div className="k">{x.hoursPaid != null ? `Basic pay (${hrs(x.hoursPaid)} hrs × ${PHP(x.rate)}/hr)` : "Basic pay (semi-monthly)"}</div><div className="v">{PHP(x.basic)}</div>
         <div className="k">Allowances (transport &amp; COLA)</div><div className="v">{PHP(x.allow)}</div>
         <div className="k">Overtime ({x.otHrs} hrs × 125%)</div><div className="v">{PHP(x.ot)}</div>
         {x.extras.filter((z) => +z.amt > 0).map((z, i) => (
@@ -141,6 +142,17 @@ function Slip({ me, row, x, onClose, onPrint }: { me: SlipMe; row: SlipRow; x: C
         <div className="v" style={{ fontWeight: 700 }}>{PHP(x.g)}</div>
       </div>
 
+      {x.hoursPaid != null && (
+        <p className="mut" style={{ fontSize: 12, margin: "8px 0 0" }}>
+          Hourly rate = monthly salary {PHP(x.monthly)} ÷ 20 days ÷ 8 hrs, based on your clock in and clock out.
+          {x.hours ? ` ${x.hours.days} day${x.hours.days === 1 ? "" : "s"} worked` : ""}
+          {x.hours && x.hours.leaveDays ? `, ${x.hours.leaveDays} on approved leave` : ""}
+          {x.hours && x.hours.absent ? `, ${x.hours.absent} absent (unpaid)` : ""}
+          {x.hours ? "." : ""}
+          {x.hours && x.hours.missingOut ? ` ${x.hours.missingOut} day${x.hours.missingOut === 1 ? "" : "s"} with no clock-out ${x.hours.missingOut === 1 ? "was" : "were"} unpaid.` : ""}
+          {x.capped ? ` Paid hours are capped at ${MAX_CUTOFF_HOURS} per cutoff.` : ""}
+        </p>
+      )}
       <div className="fig" style={{ marginTop: 16 }}>DEDUCTIONS</div>
       <div className="docgrid">
         {crow("sss", "SSS contribution")}

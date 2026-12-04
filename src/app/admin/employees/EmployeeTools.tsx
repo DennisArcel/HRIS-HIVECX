@@ -48,7 +48,7 @@ function CredsModal({ c, created, onClose }: { c: Creds; created: boolean; onClo
   );
 }
 
-export function CreateEmployeeForm() {
+export function CreateEmployeeForm({ nextCode }: { nextCode: string }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
   const [created, setCreated] = useState<Creds | null>(null);
@@ -113,8 +113,9 @@ export function CreateEmployeeForm() {
         )}
 
         <div>
-          <label htmlFor="aeC">Employee ID <span className="req">*</span></label>
-          <input id="aeC" name="code" required autoComplete="off" placeholder="e.g. HV-001" />
+          <label htmlFor="aeC">Employee ID</label>
+          <input id="aeC" value={nextCode} readOnly disabled aria-describedby="aeCh" />
+          <div id="aeCh" className="mut" style={{ fontSize: 12, marginTop: 4 }}>Assigned automatically when the account is created.</div>
         </div>
         <div>
           <label htmlFor="aeN">Full name <span className="req">*</span></label>

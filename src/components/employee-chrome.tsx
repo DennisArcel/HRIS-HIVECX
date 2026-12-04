@@ -11,6 +11,7 @@ export const EMPLOYEE_NAV = [
   { href: "/employee/attendance", label: "Attendance", icon: "cal" },
   { href: "/employee/leave", label: "Leave", icon: "plane" },
   { href: "/employee/payslips", label: "Payslips", icon: "wallet" },
+  { href: "/employee/documents", label: "Documents", icon: "doc" },
   { href: "/employee/messages", label: "Messages", icon: "msg" },
   { href: "/employee/profile", label: "My Profile", icon: "user" },
 ];
@@ -68,13 +69,13 @@ export function TopBar({ notis }: { notis: Noti[] }) {
   return (
     <>
       <header className="bar">
-        <button className="ib burger" aria-label="Toggle menu" onClick={() => document.body.classList.toggle("menu-open")}>
+        <button suppressHydrationWarning className="ib burger" aria-label="Toggle menu" onClick={() => document.body.classList.toggle("menu-open")}>
           <Icon name="menu" />
         </button>
         <div className="crumb">Hive HRIS · <b>{page}</b></div>
         <div className="sp" />
-        <button className="ib" aria-label="Toggle colour theme" onClick={toggleTheme}><Icon name="moon" /></button>
-        <button className="ib" aria-label="Notifications" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button suppressHydrationWarning className="ib" aria-label="Toggle colour theme" onClick={toggleTheme}><Icon name="moon" /></button>
+        <button suppressHydrationWarning className="ib" aria-label="Notifications" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <Icon name="bell" />{unread ? <b>{unread}</b> : null}
         </button>
       </header>

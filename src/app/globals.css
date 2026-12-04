@@ -1749,3 +1749,38 @@ div.day {
   letter-spacing: 0.02em;
   user-select: all;
 }
+
+/* ============ CALENDAR NAV BUTTONS (visible in dark + light) ============ */
+.calnav .ib,
+.calnav .calbtn,
+.calnav button {
+  border: 1px solid color-mix(in srgb, var(--tx) 35%, var(--line));
+  background: var(--panel2);
+  color: var(--tx);
+}
+.calnav .ib {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+}
+.calnav .calbtn {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s, transform 0.2s;
+}
+.calnav .ib:hover:not(:disabled),
+.calnav .calbtn:hover {
+  border-color: var(--ac);
+  color: var(--ac);
+  transform: translateY(-1px);
+}
+.calnav button:disabled {
+  opacity: 0.55;
+}

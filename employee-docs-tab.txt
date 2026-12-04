@@ -1,0 +1,505 @@
+﻿
+===== src\components\employee-chrome.tsx =====
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Icon } from "./Icon";
+import { ago } from "@/lib/employee-calc";
+import { markAllRead, markRead, signOut } from "@/app/employee/actions";
+
+export const EMPLOYEE_NAV = [
+  { href: "/employee/home", label: "Home", icon: "home" },
+  { href: "/employee/attendance", label: "Attendance", icon: "cal" },
+  { href: "/employee/leave", label: "Leave", icon: "plane" },
+  { href: "/employee/payslips", label: "Payslips", icon: "wallet" },
+  { href: "/employee/messages", label: "Messages", icon: "msg" },
+  { href: "/employee/profile", label: "My Profile", icon: "user" },
+];
+const NOTI_ICON: Record<string, string> = { announcement: "mega", leave: "plane", correction: "cal", payslip: "wallet", bonus: "zap", hr: "info", payroll: "wallet" };
+
+export type Noti = { id: string | number; kind: string; title: string; body: string; link: string | null; read: boolean; created_at: string };
+
+export function SideNav({ name, role }: { name: string; role: string }) {
+  const path = usePathname();
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <nav className="navgrp" aria-label="Main navigation">
+        <div className="fig">MY WORKSPACE</div>
+        {EMPLOYEE_NAV.map((n) => {
+          const on = path === n.href || path.startsWith(n.href + "/");
+          return (
+            <Link key={n.href} href={n.href} className={"ni" + (on ? " on" : "")} aria-current={on ? "page" : undefined}
+              onClick={() => document.body.classList.remove("menu-open")}>
+              <Icon name={n.icon} /><span>{n.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="sidefoot">
+        <div className="who">
+          <span className="av">{name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+          <span><b>{name}</b><span>{role}</span></span>
+        </div>
+        <button className="ni" suppressHydrationWarning disabled={pending} onClick={() => start(() => signOut())}>
+          <Icon name="out" /><span>{pending ? "Signing out…" : "Sign out"}</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function TopBar({ notis }: { notis: Noti[] }) {
+  const path = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [, start] = useTransition();
+  const page = EMPLOYEE_NAV.find((n) => path === n.href || path.startsWith(n.href + "/"))?.label ?? "";
+  const unread = notis.filter((n) => !n.read).length;
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    const cur = root.getAttribute("data-theme");
+    const dark = cur ? cur === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("hive.theme", next); } catch {}
+  }
+
+  return (
+    <>
+      <header className="bar">
+        <button className="ib burger" aria-label="Toggle menu" onClick={() => document.body.classList.toggle("menu-open")}>
+          <Icon name="menu" />
+        </button>
+        <div className="crumb">Hive HRIS · <b>{page}</b></div>
+        <div className="sp" />
+        <button className="ib" aria-label="Toggle colour theme" onClick={toggleTheme}><Icon name="moon" /></button>
+        <button className="ib" aria-label="Notifications" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <Icon name="bell" />{unread ? <b>{unread}</b> : null}
+        </button>
+      </header>
+      {open && (
+        <div className="bellp" role="dialog" aria-label="Notifications">
+          <div className="row between" style={{ margin: "0 0 6px" }}>
+            <div className="fig">NOTIFICATIONS · {notis.length}</div>
+            <button className="sm" onClick={() => start(async () => { await markAllRead(); router.refresh(); })}>Mark all read</button>
+          </div>
+          {notis.length === 0 && <p className="mut">All caught up.</p>}
+          {notis.map((n) => (
+            <button key={n.id} className={"nitem" + (n.read ? "" : " unread")}
+              onClick={() => start(async () => {
+                await markRead(String(n.id)); setOpen(false);
+                if (n.link) router.push(n.link); else router.refresh();
+              })}>
+              <span className="nd" /><Icon name={NOTI_ICON[n.kind] ?? "info"} />
+              <span style={{ flex: 1 }}><b>{n.title}</b><span>{n.body}</span><time>{ago(n.created_at)}</time></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+
+===== src\app\employee\(portal)\layout.tsx =====
+import { redirect } from "next/navigation";
+import { getPortal, loadNotifications } from "@/lib/employee-data";
+import { SideNav, TopBar } from "@/components/employee-chrome";
+
+/** Portal shell. Until first-login setup is finished, every portal page sends the employee to /employee/setup. */
+export default async function PortalLayout({ children }: { children: React.ReactNode }) {
+  const p = await getPortal();
+  if (!p.me.profile_complete) redirect("/employee/setup");
+  const notis = await loadNotifications(p);
+  return (
+    <div className="shell">
+      <aside className="side" aria-label="Sidebar">
+        <div className="brand"><i></i><span>Hive HRIS<small>Employee portal</small></span></div>
+        <SideNav name={p.me.full_name} role={p.me.position ?? "Employee"} />
+      </aside>
+      <div className="main">
+        <TopBar notis={notis} />
+        <main id="app">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+
+===== src\app\employee\(portal)\documents\page.tsx =====
+import { redirect } from "next/navigation";
+import { supabaseServer } from "@/lib/supabase/server";
+import { PageHead } from "@/components/employee-ui";
+import { DocumentsPanel, type DocRow } from "@/components/DocumentsPanel";
+import { previewUrls, signPaths } from "@/lib/documents";
+import { AvatarUploader } from "@/components/AvatarUploader";
+
+export const dynamic = "force-dynamic";
+
+export default async function EmployeeDocuments() {
+  const sb = await supabaseServer();
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
+  if (!user) redirect("/signin");
+
+  const [{ data: prof }, { data: rows, error }] = await Promise.all([
+    sb.from("profiles").select("worker_type, full_name, avatar_path").eq("id", user.id).single(),
+    sb
+      .from("employee_documents")
+      .select("id, doc_type, file_name, size_bytes, created_at, uploaded_by, storage_path")
+      .eq("employee_id", user.id)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const previews = await previewUrls(sb, rows ?? []);
+  const avatar = prof?.avatar_path ? (await signPaths(sb, [prof.avatar_path]))[prof.avatar_path] : undefined;
+
+  const docs: DocRow[] = (rows ?? []).map((r) => ({
+    id: r.id,
+    doc_type: r.doc_type,
+    file_name: r.file_name,
+    size_bytes: r.size_bytes,
+    date: new Date(r.created_at).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric" }),
+    by: r.uploaded_by === user.id ? "you" : "HR",
+  }));
+
+  return (
+    <>
+      <PageHead
+        eyebrow="Employee / Documents"
+        title={<>Your<br /><em>documents.</em></>}
+        lead="Upload each requirement below. HR can see everything you add here."
+      />
+      <div style={{ margin: "0 0 20px" }}><AvatarUploader employeeId={user.id} name={prof?.full_name ?? ""} url={avatar} /></div>
+      {error && <p style={{ color: "var(--bad)" }}>Couldn&apos;t load documents: {error.message}</p>}
+      <DocumentsPanel employeeId={user.id} docs={docs} previews={previews} workerType={prof?.worker_type} />
+    </>
+  );
+}
+
+===== src\components\DocumentsPanel.tsx =====
+"use client";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ACCEPT, IMG_EXT, MAX_BYTES, MAX_MB, WORKER_LABEL, extOf, labelFor, normalizeWorker, requirementsFor } from "@/lib/doc-types";
+import { deleteDocument, documentUrl, uploadDocument } from "@/lib/document-actions";
+import { DocStyles } from "@/components/DocStyles";
+
+export type DocRow = { id: string; doc_type: string; file_name: string; size_bytes: number | null; date: string; by: string };
+
+const size = (n: number | null) =>
+  n == null ? "" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+
+/**
+ * Required-documents summary + one card per uploaded file (preview on top, details and buttons below).
+ * previews = { [documentId]: signedUrl } for images and PDFs.
+ * Used on the employee page (admin=false) and the admin per-employee page (admin=true).
+ */
+export function DocumentsPanel({
+  employeeId,
+  docs,
+  previews = {},
+  workerType,
+  admin = false,
+}: {
+  employeeId: string;
+  docs: DocRow[];
+  previews?: Record<string, string>;
+  workerType?: string | null;
+  admin?: boolean;
+}) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const target = useRef("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  const type = normalizeWorker(workerType);
+  const { required, optional } = requirementsFor(type);
+  const have = new Set(docs.map((d) => d.doc_type));
+  const done = required.filter((k) => have.has(k)).length;
+  const pct = required.length ? Math.round((done / required.length) * 100) : 100;
+  const [addType, setAddType] = useState(required.find((k) => !have.has(k)) ?? "other");
+
+  function pick(key: string) {
+    target.current = key;
+    input.current?.click();
+  }
+
+  async function onFile(file: File | undefined) {
+    const key = target.current;
+    if (!file || !key) return;
+    if (file.size === 0) { setMsg({ ok: false, text: "That file is empty." }); return; }
+    if (file.size > MAX_BYTES) { setMsg({ ok: false, text: `That file is over ${MAX_MB} MB.` }); return; }
+    setBusyKey(key);
+    setMsg(null);
+    try {
+      const fd = new FormData();
+      fd.set("employeeId", employeeId);
+      fd.set("docType", key);
+      fd.set("file", file);
+      const r = await uploadDocument(fd);
+      if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
+      setMsg({ ok: true, text: `${labelFor(key)} uploaded.` });
+      router.refresh();
+    } catch {
+      setMsg({ ok: false, text: "Upload failed. Check the file size and try again." });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function view(id: string) {
+    const r = await documentUrl(id);
+    if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
+    window.open(r.url, "_blank", "noopener");
+  }
+
+  async function remove(id: string) {
+    setConfirmId(null);
+    const r = await deleteDocument(id);
+    if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
+    setMsg({ ok: true, text: "Deleted." });
+    router.refresh();
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <DocStyles />
+      <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; onFile(f); }} />
+
+      <div className="card" style={{ padding: 20, display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+          <span className="fig">REQUIRED DOCUMENTS &middot; {WORKER_LABEL[type].toUpperCase()}</span>
+          <span className="mut">{done} / {required.length} uploaded</span>
+        </div>
+        <div className={"dc-bar" + (pct === 100 ? " done" : "")}><i style={{ width: `${pct}%` }} /></div>
+        <div className="dc-chips">
+          {required.map((k) =>
+            have.has(k) ? (
+              <span key={k} className="tag ok">{labelFor(k)} &middot; uploaded</span>
+            ) : (
+              <button key={k} type="button" className="tag wait dc-chip" disabled={busyKey === k} onClick={() => pick(k)}>
+                {busyKey === k ? "Uploading\u2026" : `+ ${labelFor(k)}`}
+              </button>
+            )
+          )}
+        </div>
+        <p className="mut" style={{ fontSize: 12.5, margin: 0 }}>
+          Tap a missing item to upload it. PDF, Word, JPG or PNG &middot; up to {MAX_MB} MB per file.
+        </p>
+        {msg && <p style={{ margin: 0, fontSize: 13.5, color: msg.ok ? "var(--ok)" : "var(--bad)" }}>{msg.text}</p>}
+      </div>
+
+      <div className="dc-grid" style={{ padding: 0 }}>
+        {docs.map((d, i) => {
+          const url = previews[d.id];
+          const ext = extOf(d.file_name);
+          const isImg = IMG_EXT.includes(ext);
+          return (
+            <div key={d.id} className="dc-card" style={{ animationDelay: `${i * 70}ms` }}>
+              <div className="dc-prev click" onClick={() => view(d.id)} title="Open file">
+                {url && isImg && /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt={d.file_name} />}
+                {url && !isImg && <iframe src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`} title={d.file_name} />}
+                {!url && (
+                  <div className="dc-empty">
+                    <span className="dc-ext">{ext ? ext.toUpperCase() : "FILE"}</span>
+                    <span>No preview for this file type</span>
+                  </div>
+                )}
+                <span className="dc-prev-tag">{labelFor(d.doc_type)}</span>
+              </div>
+              <div className="dc-body">
+                <b style={{ fontSize: 15 }}>{labelFor(d.doc_type)}</b>
+                <div>
+                  <div className="dc-doc-meta" title={d.file_name}>{d.file_name}</div>
+                  <div className="dc-doc-meta">{size(d.size_bytes)} &middot; {d.date} &middot; added by {d.by}</div>
+                </div>
+                <div className="dc-actions">
+                  <button type="button" className="dc-mini" onClick={() => view(d.id)}>Open</button>
+                  {admin && (confirmId === d.id ? (
+                    <>
+                      <span className="mut" style={{ fontSize: 13 }}>Delete?</span>
+                      <button type="button" className="dc-mini" onClick={() => remove(d.id)}>Yes</button>
+                      <button type="button" className="dc-mini" onClick={() => setConfirmId(null)}>No</button>
+                    </>
+                  ) : (
+                    <button type="button" className="dc-mini" onClick={() => setConfirmId(d.id)}>Delete</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        <div className="dc-add" style={{ animationDelay: `${docs.length * 70}ms` }}>
+          <div className="dc-plus">+</div>
+          <b>Add a document</b>
+          <select value={addType} onChange={(e) => setAddType(e.target.value)}>
+            {[...required, ...optional].map((k) => <option key={k} value={k}>{labelFor(k)}{required.includes(k) ? "" : " (optional)"}</option>)}
+          </select>
+          <button type="button" className="dc-mini" disabled={busyKey === addType} onClick={() => pick(addType)}>
+            {busyKey === addType ? "Uploading\u2026" : "Choose file"}
+          </button>
+        </div>
+      </div>
+
+      {docs.length === 0 && <p className="mut" style={{ margin: 0 }}>No documents uploaded yet.</p>}
+    </div>
+  );
+}
+
+===== src\lib\doc-types.ts =====
+// Shared by the server actions, the setup page and the admin pages. Safe to import anywhere.
+export const BUCKET = "employee-docs";
+export const MAX_MB = 5;
+export const MAX_BYTES = MAX_MB * 1024 * 1024;
+export const ALLOWED_EXT = ["pdf", "doc", "docx", "jpg", "jpeg", "png"];
+export const ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
+
+/** Lowercase file extension without the dot ("Resume.PDF" -> "pdf"). Empty string if there is none. */
+export const IMG_EXT = ["jpg", "jpeg", "png"];
+export const PREVIEW_EXT = ["pdf", ...IMG_EXT];
+export const extOf = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
+
+// Every document type the system accepts. Which ones are required is set in REQUIREMENTS below.
+export const DOC_TYPES: { key: string; label: string }[] = [
+  { key: "resume", label: "Resume / CV" },
+  { key: "nbi", label: "NBI / Police clearance" },
+  { key: "medical", label: "Medical" },
+  { key: "sss", label: "SSS" },
+  { key: "philhealth", label: "PhilHealth" },
+  { key: "pagibig", label: "Pag-IBIG" },
+  { key: "tin", label: "TIN" },
+  { key: "valid_id", label: "Valid ID" },
+  // Older types, kept so existing uploads still show a proper name.
+  { key: "birth_cert", label: "Birth certificate" },
+  { key: "diploma", label: "Diploma / Transcript" },
+  { key: "contract", label: "Signed contract" },
+  { key: "other", label: "Other" },
+];
+
+export type WorkerType = "employee" | "contractor";
+export const WORKER_LABEL: Record<WorkerType, string> = { employee: "Employee", contractor: "Contractor" };
+
+/** Accepts "employee", "contractor", "independent_contractor", null, etc. Anything unknown counts as employee. */
+export const normalizeWorker = (v: unknown): WorkerType =>
+  String(v ?? "").toLowerCase().includes("contract") ? "contractor" : "employee";
+
+export const REQUIREMENTS: Record<WorkerType, { required: string[]; optional: string[] }> = {
+  employee: {
+    required: ["resume", "nbi", "medical", "sss", "philhealth", "pagibig", "tin"],
+    optional: ["valid_id", "other"],
+  },
+  contractor: {
+    required: ["resume", "nbi", "valid_id"],
+    optional: ["medical", "other"], // Medical only if HR asks for it
+  },
+};
+
+export const requirementsFor = (v: unknown) => REQUIREMENTS[normalizeWorker(v)];
+
+/** Legacy export (employee list). Prefer requirementsFor(workerType). */
+export const REQUIRED_TYPES = REQUIREMENTS.employee.required;
+
+export const labelFor = (key: string) => DOC_TYPES.find((t) => t.key === key)?.label ?? key;
+export const isDocType = (key: string) => DOC_TYPES.some((t) => t.key === key);
+
+===== src\components\Icon.tsx =====
+const LEFT = '<path d="M14.5 5.5 8 12l6.5 6.5"/>';
+const RIGHT = '<path d="M9.5 5.5 16 12l-6.5 6.5"/>';
+const BELL = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/>';
+const USER = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.6 4-5.3 7.5-5.3s6.2 1.7 7.5 5.3"/>';
+const MSG = '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4H5.5A1.5 1.5 0 0 1 4 14.5z"/>';
+const X = '<path d="M6 6l12 12M18 6 6 18"/>';
+
+const IP: Record<string, string> = {
+  home: '<path d="M4 11 12 4l8 7"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
+  plane: '<path d="M10.5 20.5 12 15l7.5-2.2a2 2 0 0 0 0-3.8L5 5.5l1.8 5.4L4 13l3 2.2L7.5 20z"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16.5 14.5h1.5"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+  users: '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.5 19.5c1.2-3.2 3.7-4.8 6.5-4.8s5.3 1.6 6.5 4.8"/><path d="M16 5.6a3.4 3.4 0 0 1 0 6.6M17.5 14.9c2 .7 3.4 2.2 4 4.6"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  mega: '<path d="M4 10v4a1.5 1.5 0 0 0 1.5 1.5H8l7 4.5V5.5L8 10H5.5A1.5 1.5 0 0 0 4 11.5z"/><path d="M18.5 9a4.5 4.5 0 0 1 0 6"/>',
+  qr: '<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5"/>',
+  out: '<path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8"/><path d="M11 12h10M17.5 8.5 21 12l-3.5 3.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/>',
+
+  msg: MSG, message: MSG, messages: MSG, chat: MSG,
+  zap: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/>',
+
+  /* added: month arrows, notification bell, profile, close (with common aliases) */
+  left: LEFT, prev: LEFT, chevl: LEFT, "chevron-left": LEFT, "arrow-left": LEFT,
+  right: RIGHT, next: RIGHT, chevr: RIGHT, "chevron-right": RIGHT, "arrow-right": RIGHT,
+  bell: BELL, notif: BELL, notifications: BELL, notification: BELL,
+  user: USER, profile: USER,
+  x: X, close: X,
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
+};
+
+export function Icon({ name }: { name: string }) {
+  if (!IP[name] && process.env.NODE_ENV !== "production") console.warn("Missing icon:", name);
+  return (
+    <svg
+      className="i"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: IP[name] ?? "" }}
+    />
+  );
+}
+
+===== src\components\employee-ui.tsx =====
+import type { ReactNode } from "react";
+
+/* Small server-safe presentational helpers using the prototype class names from globals.css.
+   If ui.tsx already has equivalents, swap them in. */
+export function PageHead({ eyebrow, title, lead }: { eyebrow: string; title: ReactNode; lead: string }) {
+  return (<><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p className="lead">{lead}</p></>);
+}
+export function tagClass(s: string) {
+  return /Approved|Paid|Processed|On time|Qualified|Active|Regular/.test(s) ? "ok"
+    : /Rejected|Absent|Voided|Urgent/.test(s) ? "bad"
+    : /Pending|Upcoming|Draft/.test(s) ? "wait" : "";
+}
+export const Tag = ({ s }: { s: string }) => <span className={"tag " + tagClass(s)}>{s}</span>;
+export const Stat = ({ f, t, v, sub }: { f: string; t: string; v: ReactNode; sub?: ReactNode }) => (
+  <div className="card stat"><div className="fig">{f}</div><h3>{t}</h3><div className="big">{v}</div>{sub ? <small>{sub}</small> : null}</div>
+);
+export const Mini = ({ label, val, note }: { label: string; val: ReactNode; note?: string }) => (
+  <div>
+    <div className="fig">{label}</div>
+    <div style={{ fontSize: 25, fontWeight: 600, letterSpacing: "-.03em", fontVariantNumeric: "tabular-nums", marginTop: 4 }}>{val}</div>
+    {note ? <div style={{ fontSize: 11.5, color: "var(--mut)", marginTop: 3 }}>{note}</div> : null}
+  </div>
+);
+export function Table({ head, rows, empty }: { head: string[]; rows: ReactNode[][]; empty?: string }) {
+  return (
+    <div className="card flat wrap" style={{ padding: 8 }}>
+      <table>
+        <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.length ? rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)
+            : <tr><td className="mut" colSpan={head.length}>{empty ?? "Nothing here yet."}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+export const Dash = () => <span className="mut">—</span>;
+

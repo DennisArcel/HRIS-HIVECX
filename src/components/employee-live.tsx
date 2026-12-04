@@ -60,6 +60,15 @@ const LEGEND: [string, string][] = [
   ["var(--info)", "Holiday"], ["var(--inc)", "Incomplete"], ["var(--leave)", "Approved leave"],
 ];
 
+/** Self-contained chevron arrow (stroke follows the button's text colour). */
+function Arrow({ dir }: { dir: "l" | "r" }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === "l" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+    </svg>
+  );
+}
+
 /** Month grid. Month navigation is a normal link (?m=YYYY-MM) so the server recomputes the month. */
 export function AttendanceCalendar({ days, lead, prev, next, todayHref }: {
   days: CalDay[]; lead: number; prev: string | null; next: string | null; todayHref: string;
@@ -69,9 +78,9 @@ export function AttendanceCalendar({ days, lead, prev, next, todayHref }: {
   return (
     <>
       <div className="calnav" style={{ marginBottom: 10 }}>
-        {prev ? <Link href={prev} aria-label="Previous month" className="ib"><Icon name="cl" /></Link> : <button disabled aria-label="Previous month"><Icon name="cl" /></button>}
-        <Link href={todayHref} className="sm">Today</Link>
-        {next ? <Link href={next} aria-label="Next month" className="ib"><Icon name="cr" /></Link> : <button disabled aria-label="Next month"><Icon name="cr" /></button>}
+        {prev ? <Link href={prev} aria-label="Previous month" className="ib"><Arrow dir="l" /></Link> : <button disabled aria-label="Previous month" className="ib"><Arrow dir="l" /></button>}
+        <Link href={todayHref} className="calbtn">Today</Link>
+        {next ? <Link href={next} aria-label="Next month" className="ib"><Arrow dir="r" /></Link> : <button disabled aria-label="Next month" className="ib"><Arrow dir="r" /></button>}
       </div>
       <div className="cal">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => <div className="h" key={x}>{x}</div>)}
