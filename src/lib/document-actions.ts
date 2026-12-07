@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ALLOWED_EXT, BUCKET, MAX_BYTES, isDocType } from "./doc-types";
 
 type Res = { ok: true } | { ok: false; error: string };
@@ -66,22 +67,31 @@ export async function uploadDocument(fd: FormData): Promise<Res> {
   }
 }
 
-/** Admin only. */
+/** Admins can remove any document. An employee can remove only the files they uploaded themselves (not the ones HR added). */
 export async function deleteDocument(id: string): Promise<Res> {
   try {
     const me = await caller();
-    if (!me?.admin) return fail("Admins only");
+    if (!me) return fail("Not signed in");
 
-    const { data: row, error } = await me.sb.from("employee_documents").select("storage_path, employee_id").eq("id", id).single();
+    // Read the row as the signed-in user, so they can only ever look up documents they are allowed to see.
+    const { data: row, error } = await me.sb
+      .from("employee_documents").select("storage_path, employee_id, uploaded_by").eq("id", id).single();
     if (error || !row) return fail("Document not found");
+    if (!me.admin && !(row.employee_id === me.id && row.uploaded_by === me.id)) {
+      return fail("You can only remove files you uploaded yourself.");
+    }
 
-    const { error: sErr } = await me.sb.storage.from(BUCKET).remove([row.storage_path]);
+    // The permission check above is the authority here, so an employee's delete uses the service role
+    // (no extra Supabase delete policies needed). Admins keep using their own session as before.
+    const db = me.admin ? me.sb : supabaseAdmin();
+    const { error: sErr } = await db.storage.from(BUCKET).remove([row.storage_path]);
     if (sErr) return fail(sErr.message);
-    const { error: dErr } = await me.sb.from("employee_documents").delete().eq("id", id);
+    const { error: dErr } = await db.from("employee_documents").delete().eq("id", id);
     if (dErr) return fail(dErr.message);
 
     revalidatePath("/admin/documents");
     revalidatePath(`/admin/documents/${row.employee_id}`);
+    revalidatePath("/employee/documents");
     return { ok: true };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Delete failed");

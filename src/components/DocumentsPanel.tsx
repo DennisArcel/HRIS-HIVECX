@@ -40,6 +40,9 @@ export function DocumentsPanel({
   const have = new Set(docs.map((d) => d.doc_type));
   const done = required.filter((k) => have.has(k)).length;
   const pct = required.length ? Math.round((done / required.length) * 100) : 100;
+  // Once every required document is uploaded the employee no longer needs the "Add a document" card (HR still keeps it).
+  const complete = required.length > 0 && done === required.length;
+  const showAdd = admin || !complete;
   const [addType, setAddType] = useState(required.find((k) => !have.has(k)) ?? "other");
 
   function pick(key: string) {
@@ -62,6 +65,8 @@ export function DocumentsPanel({
       const r = await uploadDocument(fd);
       if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
       setMsg({ ok: true, text: `${labelFor(key)} uploaded.` });
+      const next = required.find((k) => k !== key && !have.has(k));
+      if (next) setAddType(next);
       router.refresh();
     } catch {
       setMsg({ ok: false, text: "Upload failed. Check the file size and try again." });
@@ -78,9 +83,11 @@ export function DocumentsPanel({
 
   async function remove(id: string) {
     setConfirmId(null);
+    const gone = docs.find((x) => x.id === id);
     const r = await deleteDocument(id);
     if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
-    setMsg({ ok: true, text: "Deleted." });
+    setMsg({ ok: true, text: `${gone ? labelFor(gone.doc_type) : "Document"} removed.` });
+    if (gone && required.includes(gone.doc_type)) setAddType(gone.doc_type);
     router.refresh();
   }
 
@@ -138,14 +145,14 @@ export function DocumentsPanel({
                 </div>
                 <div className="dc-actions">
                   <button type="button" className="dc-mini" onClick={() => view(d.id)}>Open</button>
-                  {admin && (confirmId === d.id ? (
+                  {(admin || d.by === "you") && (confirmId === d.id ? (
                     <>
-                      <span className="mut" style={{ fontSize: 13 }}>Delete?</span>
+                      <span className="mut" style={{ fontSize: 13 }}>Remove this file?</span>
                       <button type="button" className="dc-mini" onClick={() => remove(d.id)}>Yes</button>
                       <button type="button" className="dc-mini" onClick={() => setConfirmId(null)}>No</button>
                     </>
                   ) : (
-                    <button type="button" className="dc-mini" onClick={() => setConfirmId(d.id)}>Delete</button>
+                    <button type="button" className="dc-mini" onClick={() => setConfirmId(d.id)}>Remove</button>
                   ))}
                 </div>
               </div>
@@ -153,6 +160,7 @@ export function DocumentsPanel({
           );
         })}
 
+        {showAdd && (
         <div className="dc-add" style={{ animationDelay: `${docs.length * 70}ms` }}>
           <div className="dc-plus">+</div>
           <b>Add a document</b>
@@ -163,6 +171,7 @@ export function DocumentsPanel({
             {busyKey === addType ? "Uploading\u2026" : "Choose file"}
           </button>
         </div>
+        )}
       </div>
 
       {docs.length === 0 && <p className="mut" style={{ margin: 0 }}>No documents uploaded yet.</p>}
