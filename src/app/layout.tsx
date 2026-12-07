@@ -3,6 +3,7 @@ import "./date-time-icons.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { MenuCloser } from "@/components/MenuCloser";
+import { NavLoader } from "@/components/NavLoader";
 
 export const metadata: Metadata = {
   title: "Hive HRIS",
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body suppressHydrationWarning>
         {children}
         <MenuCloser />
+        <NavLoader />
       </body>
     </html>
   );

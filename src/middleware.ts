@@ -15,7 +15,11 @@ export async function middleware(req: NextRequest) {
       },
     },
   });
-  const { data: { user }, error: authErr } = await sb.auth.getUser();   // verifies the JWT with Supabase, not just the cookie
+  // getClaims() checks the JWT signature locally (no round trip to Supabase) when the project uses asymmetric JWT signing keys,
+  // and still refreshes an expiring session. With the old shared JWT secret it falls back to asking Supabase, so it is never slower.
+  // Server actions and API routes still call getUser(), which does ask Supabase, for the actual security checks.
+  const { data: claimsData, error: authErr } = await sb.auth.getClaims();
+  const uid = claimsData?.claims?.sub as string | undefined;
   const path = req.nextUrl.pathname;
 
   // Redirects must carry any refreshed session cookies too. Otherwise the browser keeps a refresh token that
@@ -32,9 +36,9 @@ export async function middleware(req: NextRequest) {
 
   // A network hiccup or Supabase outage is not "signed out": let the request through (pages and RLS still re-check).
   const flaky = authErr?.name === "AuthRetryableFetchError" || (authErr?.status ?? 0) >= 500;
-  if (!user) return flaky ? res : go("/signin");
+  if (!uid) return flaky ? res : go("/signin");
 
-  const { data: me, error: meErr } = await sb.from("profiles").select("role, profile_complete").eq("id", user.id).single();
+  const { data: me, error: meErr } = await sb.from("profiles").select("role, profile_complete").eq("id", uid).single();
   // PGRST116 = no such profile row. Any other error is a temporary failure, not a reason to sign the user out.
   if (!me) return meErr && meErr.code !== "PGRST116" ? res : go("/signin");
 
