@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { getPortal, loadAnnouncements, loadCtx, loadNotifications, loadUpcoming } from "@/lib/employee-data";
-import { bal, longDate, monthFacts, monthLabel, shortDate } from "@/lib/employee-calc";
-import { Mini } from "@/components/employee-ui";
+import { longDate, shortDate } from "@/lib/employee-calc";
 import { RecentNotifications } from "./RecentNotifications";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +7,6 @@ export const dynamic = "force-dynamic";
 export default async function EmployeeHome() {
   const p = await getPortal();
   const [ctx, ann, upcoming, notis] = await Promise.all([loadCtx(p), loadAnnouncements(p), loadUpcoming(p), loadNotifications(p, 5)]);
-  const b = bal(ctx), mf = monthFacts(ctx.today.slice(0, 7), ctx);
   const hour = +p.now.slice(0, 2);
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const first = p.me.full_name.split(" ")[0];
@@ -42,31 +39,6 @@ export default async function EmployeeHome() {
             Welcome back — here&apos;s your day. {longDate(ctx.today)}.{" "}
             {pendReq ? <>You have <b style={{ color: "var(--tx)" }}>{pendReq}</b> request{pendReq > 1 ? "s" : ""} waiting on HR.</> : "You have no pending requests."}
           </p>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div className="fig">LEAVE REMAINING</div>
-          <div className="big" style={{ marginTop: 6 }}>{b.remaining}<span style={{ fontSize: ".45em", color: "var(--mut)" }}> days</span></div>
-          <Link className="mut" style={{ fontSize: 12.5 }} href="/employee/leave">Manage leave →</Link>
-        </div>
-      </div>
-
-      <div className="grid g2 mt">
-        <div className="card">
-          <div className="cardhd"><div><div className="fig">LEAVE SUMMARY</div><h3>This year</h3></div><Link className="mut" style={{ fontSize: 12.5 }} href="/employee/leave">Details →</Link></div>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(3,1fr)", gap: "16px 10px" }}>
-            <Mini label="Allowance" val={b.allowance} /><Mini label="Earned" val={b.earned} /><Mini label="Used" val={b.used} />
-            <Mini label="Pending" val={b.pending} />
-            <Mini label="Bonus earned" val={<span style={{ color: "var(--ac)" }}>+{b.bonusEarned}</span>} />
-            <Mini label="Remaining" val={<span style={{ color: "var(--ok)" }}>{b.remaining}</span>} />
-          </div>
-        </div>
-        <div className="card">
-          <div className="cardhd"><div><div className="fig">ATTENDANCE SUMMARY</div><h3>{monthLabel(ctx.today.slice(0, 7))}</h3></div><Link className="mut" style={{ fontSize: 12.5 }} href="/employee/attendance">Details →</Link></div>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(3,1fr)", gap: "16px 10px" }}>
-            <Mini label="Present days" val={mf.on + mf.late} /><Mini label="On time" val={mf.on} /><Mini label="Late days" val={mf.late} />
-            <Mini label="On leave" val={<span style={{ color: "var(--leave)" }}>{mf.leave}</span>} />
-            <Mini label="Absences" val={mf.absent} /><Mini label="Late minutes" val={mf.lateMin + "m"} />
-          </div>
         </div>
       </div>
 

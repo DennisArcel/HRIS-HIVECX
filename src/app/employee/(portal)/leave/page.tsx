@@ -1,10 +1,9 @@
 import { getPortal, loadCtx } from "@/lib/employee-data";
 import {
-  bal, bonusRows, leaveDays, monthLabel, pad2, shortDate, ago, isRestDay, type Ctx,
+  bal, leaveDays, monthLabel, pad2, shortDate, ago, isRestDay, type Ctx,
 } from "@/lib/employee-calc";
 import { PageHead, Mini, Table, Tag, Dash } from "@/components/employee-ui";
 import { LeaveForm } from "@/components/employee-forms";
-import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -39,12 +38,11 @@ function LeaveCalendar({ c }: { c: Ctx }) {
 export default async function EmployeeLeave() {
   const p = await getPortal();
   const c = await loadCtx(p);
-  const b = bal(c), rows = bonusRows(c).slice(0, 7);
-  const T = c.policy;
+  const b = bal(c);
   return (
     <>
       <PageHead eyebrow="Employee / Leave" title={<>Time off,<br /><em>made simple.</em></>}
-        lead="Your annual allowance, the monthly attendance bonus, and every request you've filed." />
+        lead="Your annual allowance and every request you've filed." />
       <LeaveCalendar c={c} />
 
       <div className="card mt">
@@ -52,17 +50,11 @@ export default async function EmployeeLeave() {
           <span className={"tag " + (b.remaining > 3 ? "ok" : "wait")}>{b.remaining} days available</span></div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "18px 12px" }}>
           <Mini label="Annual allowance" val={b.allowance} note="days / year" />
-          <Mini label="Bonus earned" val={<span style={{ color: "var(--ac)" }}>+{b.bonusEarned}</span>} note="from attendance" />
-          <Mini label="Total entitled" val={b.entitled} note="allowance + bonus" />
           <Mini label="Used" val={b.used} note="approved leave" />
           <Mini label="Pending" val={b.pending} note="awaiting approval" />
           <Mini label="Remaining" val={<span style={{ color: "var(--ok)" }}>{b.remaining}</span>} note="bookable now" />
-          <Mini label="Bonus forfeited" val={<span style={{ color: "var(--bad)" }}>{b.forfeited}</span>} note="voided months" />
         </div>
         <p className="mut" style={{ fontSize: 12.5, margin: "16px 0 0" }}>
-          {b.includesBonus
-            ? <>Rule in use: <b style={{ color: "var(--tx)" }}>bonus days count inside</b> your {b.allowance}-day allowance (total capped at {b.allowance} days).</>
-            : <>Rule in use: <b style={{ color: "var(--tx)" }}>bonus days are additional</b> to your {b.allowance}-day allowance.</>}{" "}
           Rest days and holidays are not deducted from your balance.
         </p>
       </div>
@@ -85,28 +77,6 @@ export default async function EmployeeLeave() {
           ])} />
       </div>
 
-      <div className="card mt">
-        <div className="cardhd"><div><div className="fig">MONTHLY ATTENDANCE BONUS</div><h3>How you earn +{T.bonus} days</h3></div></div>
-        <div className="grid g3" style={{ gap: 10 }}>
-          <div className="hintbox" style={{ margin: 0 }}><Icon name="check" /> Complete attendance for the whole month</div>
-          <div className="hintbox" style={{ margin: 0 }}><Icon name="check" /> Less than {T.lateMin} late minutes in total</div>
-          <div className="hintbox" style={{ margin: 0 }}><Icon name="check" /> No {T.consec} consecutive late days</div>
-          <div className="hintbox" style={{ margin: 0, color: "var(--bad)" }}><Icon name="x" /> {T.lateMin}+ late minutes voids the bonus</div>
-          <div className="hintbox" style={{ margin: 0, color: "var(--bad)" }}><Icon name="x" /> {T.consec} consecutive late days voids it too</div>
-          <div className="hintbox" style={{ margin: 0 }}><Icon name="clock" /> Evaluated automatically every month end</div>
-        </div>
-        <div className="fig" style={{ margin: "20px 0 8px" }}>BONUS HISTORY</div>
-        <Table head={["Month", "Late minutes", "Late days", "Max consecutive", "Completeness", "Status", "Bonus"]} empty="No evaluations yet."
-          rows={rows.map((r) => [
-            monthLabel(r.ym),
-            <span key="l" style={{ color: r.lateMin >= T.lateMin ? "var(--bad)" : r.lateMin ? "var(--warn)" : "var(--mut)" }}>{r.lateMin} min</span>,
-            r.late, r.maxConsec,
-            <>{r.resolved}/{r.total}{r.complete ? "" : <span style={{ color: "var(--inc)" }}> · incomplete</span>}</>,
-            <><Tag s={r.status} /><br /><span className="mut" style={{ fontSize: 11.5 }}>{r.reason}</span></>,
-            r.amount ? <b key="a" style={{ color: "var(--ac)" }}>+{r.amount} day</b> : <Dash />,
-          ])} />
-        <p className="mut" style={{ fontSize: 12.5, margin: "14px 0 0" }}>Evaluations run automatically after each month ends — nothing is assigned by hand. Incomplete or disputed months stay <b>Pending Evaluation</b> until the records are resolved.</p>
-      </div>
     </>
   );
 }

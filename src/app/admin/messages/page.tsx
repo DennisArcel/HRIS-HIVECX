@@ -5,8 +5,9 @@ import { Chat, type Emp, type Sent, type Reply } from "./Chat";
 
 export const dynamic = "force-dynamic";
 
-export default async function MessagesPage() {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ to?: string }> }) {
   await requireAdmin();
+  const { to } = await searchParams;
   const db = supabaseAdmin();
 
   const [{ data: emps }, { data: sent, error }, { data: reps }] = await Promise.all([
@@ -59,7 +60,7 @@ export default async function MessagesPage() {
         </p>
       )}
 
-      <Chat employees={employees} sent={messages} replies={replies} />
+      <Chat employees={employees} sent={messages} replies={replies} initial={to ?? null} />
     </>
   );
 }

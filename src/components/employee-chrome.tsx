@@ -19,7 +19,7 @@ const NOTI_ICON: Record<string, string> = { announcement: "mega", leave: "plane"
 
 export type Noti = { id: string | number; kind: string; title: string; body: string; link: string | null; read: boolean; created_at: string };
 
-export function SideNav({ name, role }: { name: string; role: string }) {
+export function SideNav({ name, role, missingDocs = 0, unreadMessages = 0 }: { name: string; role: string; missingDocs?: number; unreadMessages?: number }) {
   const path = usePathname();
   const [pending, start] = useTransition();
   return (
@@ -28,10 +28,29 @@ export function SideNav({ name, role }: { name: string; role: string }) {
         <div className="fig">MY WORKSPACE</div>
         {EMPLOYEE_NAV.map((n) => {
           const on = path === n.href || path.startsWith(n.href + "/");
+          const badge =
+            n.href === "/employee/documents"
+              ? { count: missingDocs, label: `${missingDocs} required document${missingDocs === 1 ? "" : "s"} missing` }
+              : n.href === "/employee/messages"
+                ? { count: unreadMessages, label: `${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"}` }
+                : { count: 0, label: "" };
           return (
             <Link key={n.href} href={n.href} className={"ni" + (on ? " on" : "")} aria-current={on ? "page" : undefined}
               onClick={() => document.body.classList.remove("menu-open")}>
               <Icon name={n.icon} /><span>{n.label}</span>
+              {badge.count > 0 ? (
+                <b
+                  title={badge.label}
+                  aria-label={badge.label}
+                  style={{
+                    marginLeft: "auto", minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
+                    background: "var(--bad)", color: "#fff", fontSize: 11.5, fontWeight: 700, lineHeight: 1,
+                    display: "inline-grid", placeItems: "center",
+                  }}
+                >
+                  {badge.count > 99 ? "99+" : badge.count}
+                </b>
+              ) : null}
             </Link>
           );
         })}

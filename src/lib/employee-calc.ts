@@ -145,13 +145,9 @@ export function bal(c: Ctx) {
     const n = leaveDays(l.from_date, l.to_date, c.shift, c.hols);
     if (l.status === "Approved") used += n; else if (l.status === "Pending") pending += n;
   }
-  let bonusEarned = 0, forfeited = 0;
-  for (const r of bonusRows(c)) {
-    if (r.ym.slice(0, 4) !== y) continue;
-    if (r.status === "Qualified") bonusEarned += r.amount; else if (r.status === "Voided") forfeited += c.policy.bonus;
-  }
-  let entitled = earned + bonusEarned;
-  if (c.policy.includes) entitled = Math.min(entitled, c.policy.annual);
+  // Bonus leave days are no longer given: the balance is the annual allowance only.
+  const bonusEarned = 0, forfeited = 0;
+  const entitled = earned;
   return {
     allowance: c.policy.annual, earned, used, pending,
     bonusEarned: round2(bonusEarned), forfeited: round2(forfeited), entitled: round2(entitled),

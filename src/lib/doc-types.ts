@@ -14,7 +14,7 @@ export const extOf = (name: string) => (name.includes(".") ? name.split(".").pop
 export const DOC_TYPES: { key: string; label: string }[] = [
   { key: "resume", label: "Resume / CV" },
   { key: "nbi", label: "NBI / Police clearance" },
-  { key: "medical", label: "Medical" },
+  { key: "medical", label: "Medical record" },
   { key: "sss", label: "SSS" },
   { key: "philhealth", label: "PhilHealth" },
   { key: "pagibig", label: "Pag-IBIG" },
@@ -40,8 +40,8 @@ export const REQUIREMENTS: Record<WorkerType, { required: string[]; optional: st
     optional: ["valid_id", "other"],
   },
   contractor: {
-    required: ["resume", "nbi", "valid_id"],
-    optional: ["medical", "other"], // Medical only if HR asks for it
+    required: ["resume", "nbi", "medical", "valid_id"],
+    optional: ["other"],
   },
 };
 

@@ -38,10 +38,10 @@ function Row({ e, last, unread, active, onPick }: { e: Emp; last?: Item; unread:
   );
 }
 
-export function Chat({ employees, sent, replies }: { employees: Emp[]; sent: Sent[]; replies: Reply[] }) {
+export function Chat({ employees, sent, replies, initial = null }: { employees: Emp[]; sent: Sent[]; replies: Reply[]; initial?: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(initial && employees.some((e) => e.id === initial) ? initial : null);
   const [q, setQ] = useState("");
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
