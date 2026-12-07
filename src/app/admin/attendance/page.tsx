@@ -17,6 +17,9 @@ const mins = (t: string) => {
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const statusTag = (s: string) => <span className={"tag " + (s === "Approved" ? "ok" : s === "Rejected" ? "bad" : "wait")}>{s}</span>;
 const Dash = () => <span className="mut">—</span>;
+// Always show the shift as times ("09:00–18:00"), whether it was a named shift ("Day Shift") or a custom one
+const shiftLabel = (s?: { name?: string | null; start_time?: string | null; end_time?: string | null } | null) =>
+  s?.start_time && s?.end_time ? `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}` : s?.name ?? "—";
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const sp = await searchParams;
@@ -46,7 +49,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   const [emps, shifts, att, leaves, hol, fixes, reqs, audit, mAtt, mLeaves, mHol, mFix] = await Promise.all([
     sb.from("profiles").select("id, full_name, shift_id, hired_on").eq("role", "employee").order("employee_code"),
-    sb.from("shifts").select("id, name, start_time, rest_days"),
+    sb.from("shifts").select("id, name, start_time, end_time, rest_days"),
     sb.from("attendance").select("employee_id, time_in, time_out").eq("work_date", today),
     sb.from("leave_requests").select("employee_id").eq("status", "Approved").lte("from_date", today).gte("to_date", today),
     sb.from("holidays").select("name").eq("on_date", today),
@@ -133,7 +136,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         } else if (mins(tin) > mins(start)) {
           label = `Late · ${mins(tin) - mins(start)} min`; cls = "wait"; counts.late++;
         } else { label = "On time"; cls = "ok"; counts.on++; }
-        dayRows.push({ name: e.full_name, shift: sh?.name ?? "—", tin, tout, label, cls });
+        dayRows.push({ name: e.full_name, shift: shiftLabel(sh), tin, tout, label, cls });
       }
     }
 
@@ -185,7 +188,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             {rows.map(({ e, sh, tin, tout, tag }) => (
               <tr key={e.id}>
                 <td><span className="av">{initials(e.full_name)}</span>{e.full_name}</td>
-                <td>{sh?.name ?? "—"}</td>
+                <td>{shiftLabel(sh)}</td>
                 <td>{tin ?? <Dash />}</td>
                 <td>{tout ?? <Dash />}</td>
                 <td>{tag}</td>
