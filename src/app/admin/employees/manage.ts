@@ -32,7 +32,11 @@ const schema = z.object({
 });
 
 // New accounts get their Employee ID automatically, so the create form has no "code" field.
-const createSchema = schema.omit({ code: true });
+// The form sends the ID it previewed, so the person sees the same random ID that gets saved.
+// If it was taken in the meantime, a new random one is picked.
+const createSchema = schema.omit({ code: true }).extend({
+  code: z.string().regex(/^HIVE-\d{3}$/).optional().or(z.literal("")),
+});
 
 const CHARS = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
 const genTemp = () => Array.from({ length: 10 }, () => CHARS[randomInt(CHARS.length)]).join("");
@@ -96,7 +100,7 @@ export async function createEmployee(fd: FormData): Promise<Result> {
   let code = "";
   let profErr: { code?: string; message: string } | null = null;
   for (let attempt = 0; attempt < 5; attempt++) {
-    code = await nextEmployeeCode();
+    code = attempt === 0 && v.code ? v.code : await nextEmployeeCode();
     const { error } = await db.from("profiles").insert({
       id: created.user.id,
       employee_code: code,

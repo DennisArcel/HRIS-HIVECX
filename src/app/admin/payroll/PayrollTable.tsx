@@ -1,11 +1,13 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui";
 import { fmtDate, initials } from "@/lib/fmt";
 import {
-  PHP, WHT_MONTHLY_FREE, MAX_CUTOFF_HOURS, computePay, contribFor, dailyRate, docName, isIC,
+  PHP, WHT_MONTHLY_FREE, computePay, contribFor, dailyRate, docName, isIC,
   type Adj, type PayHours,
 } from "@/lib/payroll-calc";
+import { PayslipDoc, PayslipSheet, PAYSLIP_CSS } from "@/components/PayslipDoc";
 import { resetPayslip, savePayslip } from "./actions";
 
 export type PRow = {
@@ -48,71 +50,31 @@ function AttendanceBox({ h, rate }: { h: PayHours; rate: number }) {
 function Slip({ r, period, onClose, onEdit }: { r: PRow; period: Period; onClose: () => void; onEdit?: () => void }) {
   const x = computePay(row(r), r.adj, r.otHours, r.hours);
   const doc = docName(r.workerType);
-  const crow = (k: "sss" | "ph" | "pg", label: string) => {
-    const nd = x[k] <= 0;
-    return (
-      <>
-        <div className="k" style={nd ? { opacity: 0.55 } : undefined}>{label}{nd && <> <span className="tag">Not deducted</span></>}</div>
-        <div className="v" style={nd ? { opacity: 0.55 } : undefined}>−{PHP(x[k])}</div>
-      </>
-    );
-  };
+  // Esc closes it too
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
   return (
-    <Modal>
-      <div className="slipdoc print-area">
-        <div className="sphd">
-          <div>
-            <div className="fig">{doc.toUpperCase()}</div>
-            <h3 style={{ marginTop: 6 }}>{r.name}</h3>
-            <div className="mut" style={{ fontSize: 13 }}>
-              {r.code} · {r.position}{isIC(row(r)) ? " · Independent contractor" : ""}
-            </div>
+    // clicking the dark area outside the slip closes it
+    <div className="hx-ovl" onClick={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "grid", placeItems: "center", zIndex: 50, padding: 16 }}>
+      <div className="hx-dlg" onClick={(e) => e.stopPropagation()} style={{ position: "relative", width: "100%", maxWidth: 620 }}>
+        <button type="button" className="no-print" aria-label="Close" onClick={onClose}
+          style={{ position: "absolute", top: -12, right: -12, zIndex: 3, width: 32, height: 32, padding: 0, borderRadius: 999, display: "grid", placeItems: "center", fontSize: 16, lineHeight: 1, cursor: "pointer" }}>
+          ✕
+        </button>
+        <div className="card hx-scroll" role="dialog" aria-modal="true" style={{ maxHeight: "92vh", overflow: "auto", padding: 16 }}>
+          <PayslipDoc name={r.name} code={r.code} position={r.position} workerType={r.workerType} period={period} x={x} />
+          <div className="mact no-print">
+            <button onClick={() => window.print()}>Print / Save as PDF</button>
+            {onEdit && <button className="pri" onClick={onEdit}>Edit {doc.toLowerCase()}</button>}
+            <span className="mut" style={{ fontSize: 12, alignSelf: "center" }}>HR preview{onEdit ? "" : " · locked (payroll processed)"}</span>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <b>{period.label}</b>
-            <div className="mut" style={{ fontSize: 12.5 }}>Pay date: {fmtDate(period.to)}</div>
-          </div>
-        </div>
-        <div className="fig" style={{ marginTop: 14 }}>EARNINGS</div>
-        <div className="docgrid">
-          <div className="k">Basic pay ({hrs(x.hoursPaid ?? 0)} hrs × {PHP(x.rate)}/hr)</div><div className="v">{PHP(x.basic)}</div>
-          <div className="k">Allowances (transport &amp; COLA, 4% of basic)</div><div className="v">{PHP(x.allow)}</div>
-          <div className="k">Overtime ({x.otHrs} hrs × 125%)</div><div className="v">{PHP(x.ot)}</div>
-          {x.extras.filter((z) => +z.amt > 0).map((z, i) => (
-            <div key={i} style={{ display: "contents" }}><div className="k">{z.label || "Additional pay"}</div><div className="v">{PHP(z.amt)}</div></div>
-          ))}
-          <div className="k" style={{ fontWeight: 700, color: "var(--tx)" }}>Gross pay</div>
-          <div className="v" style={{ fontWeight: 700 }}>{PHP(x.g)}</div>
-        </div>
-        <p className="mut" style={{ fontSize: 12, margin: "8px 0 0" }}>
-          Hourly rate = monthly salary {PHP(x.monthly)} ÷ 20 days ÷ 8 hrs. {r.hours.days} day{r.hours.days === 1 ? "" : "s"} worked
-          {r.hours.leaveDays ? `, ${r.hours.leaveDays} on approved leave` : ""}
-          {x.capped ? `. Paid hours are capped at ${MAX_CUTOFF_HOURS} per cutoff.` : "."}
-        </p>
-        <div className="fig" style={{ marginTop: 16 }}>DEDUCTIONS</div>
-        <div className="docgrid">
-          {crow("sss", "SSS contribution (5%)")}
-          {crow("ph", "PhilHealth contribution (2.5%)")}
-          {crow("pg", "Pag-IBIG contribution (2%)")}
-          <div className="k">Taxable income (gross − allowances − contributions)</div><div className="v mut">{PHP(x.taxable)}</div>
-          <div className="k">Withholding tax</div><div className="v">−{PHP(x.tx)}</div>
-          <div className="k" style={{ fontWeight: 700, color: "var(--tx)" }}>Total deductions</div>
-          <div className="v" style={{ fontWeight: 700 }}>−{PHP(x.ded)}</div>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginTop: 18, paddingTop: 14, borderTop: "2px solid var(--ac)" }}>
-          <div><div className="fig">NET PAY</div><div className="net">{money(x.net)}</div></div>
-          <div className="mut" style={{ fontSize: 12, maxWidth: "38ch" }}>
-            Withholding tax follows the BIR TRAIN semi-monthly table (nothing is withheld up to ₱10,417 taxable per cutoff). Allowances are treated as non-taxable de minimis benefits.
-          </div>
-        </div>
-        <div className="mact no-print">
-          <button onClick={onClose}>Close</button>
-          <button onClick={() => window.print()}>Print / Save as PDF</button>
-          {onEdit && <button className="pri" onClick={onEdit}>Edit {doc.toLowerCase()}</button>}
-          <span className="mut" style={{ fontSize: 12, alignSelf: "center" }}>HR preview{onEdit ? "" : " · locked (payroll processed)"}</span>
         </div>
       </div>
-    </Modal>
+    </div>
   );
 }
 
@@ -264,6 +226,54 @@ function EditSlip({ r, period, holidays, onClose, onSaved }: { r: PRow; period: 
   );
 }
 
+/** Prints every payslip / settlement of the period, two per Letter sheet. */
+function PrintAll({ rows, period }: { rows: PRow[]; period: Period }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    document.body.classList.add("hx-printing-all");
+    const done = () => setOn(false);
+    window.addEventListener("afterprint", done);
+    const t = setTimeout(() => window.print(), 400);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("afterprint", done);
+      document.body.classList.remove("hx-printing-all");
+    };
+  }, [on]);
+
+  const pairs: PRow[][] = [];
+  for (let i = 0; i < rows.length; i += 2) pairs.push(rows.slice(i, i + 2));
+  const slip = (r: PRow) => (
+    <PayslipSheet
+      key={r.id}
+      name={r.name} code={r.code} position={r.position} workerType={r.workerType} period={period}
+      x={computePay(row(r), r.adj, r.otHours, r.hours)}
+      copy={isIC(row(r)) ? "CONTRACTOR COPY" : "EMPLOYEE COPY"}
+    />
+  );
+
+  return (
+    <>
+      <button className="pri" disabled={rows.length === 0 || on} onClick={() => setOn(true)}>
+        {on ? "Preparing…" : `Print all (${rows.length})`}
+      </button>
+      {on && createPortal(
+        <div className="hx-page hx-portal">
+          <style>{PAYSLIP_CSS}</style>
+          {pairs.map((p, i) => (
+            <div className="hx-pair" key={i}>
+              {slip(p[0])}
+              {p[1] && <><div className="hx-cut">✂ - - - - - - - - - - - - - - - - - - - - - - - - cut here - - - - - - - - - - - - - - - - - - - - - - - -</div>{slip(p[1])}</>}
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 export function PayrollTable({ rows, period, locked, holidays }: { rows: PRow[]; period: Period; locked: boolean; holidays: Hol[] }) {
   const [view, setView] = useState<PRow | null>(null);
   const [edit, setEdit] = useState<PRow | null>(null);
@@ -285,6 +295,10 @@ export function PayrollTable({ rows, period, locked, holidays }: { rows: PRow[];
         .paytbl .end{text-align:right;white-space:nowrap}
         .paytbl .neg{color:var(--bad, #ff6b6b)}
       `}</style>
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <span className="mut" style={{ fontSize: 12.5 }}>Prints every payslip and settlement for this period, two per bond paper.</span>
+        <PrintAll rows={rows} period={period} />
+      </div>
       <div className="card flat wrap" style={{ padding: 8, overflowX: "auto" }}>
         <table className="paytbl">
           <thead>
@@ -309,12 +323,10 @@ export function PayrollTable({ rows, period, locked, holidays }: { rows: PRow[];
                       <span className="av" style={{ flex: "none" }}>{initials(r.name)}</span>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 600 }}>{r.name}</div>
-                        {(ic || x.edited) && (
-                          <div className="sub">
-                            {ic && <span className="tag">Contractor · Settlement</span>}
-                            {x.edited && <span className="tag info">Edited</span>}
-                          </div>
-                        )}
+                        <div className="sub">
+                          <span className="tag">{ic ? "Contractor · Settlement" : "Employee · Payslip"}</span>
+                          {x.edited && <span className="tag info">Edited</span>}
+                        </div>
                       </div>
                     </div>
                   </td>

@@ -115,7 +115,8 @@ export function CreateEmployeeForm({ nextCode }: { nextCode: string }) {
         <div>
           <label htmlFor="aeC">Employee ID</label>
           <input id="aeC" value={nextCode} readOnly disabled aria-describedby="aeCh" />
-          <div id="aeCh" className="mut" style={{ fontSize: 12, marginTop: 4 }}>Assigned automatically when the account is created.</div>
+          <input type="hidden" name="code" value={nextCode} />
+          <div id="aeCh" className="mut" style={{ fontSize: 12, marginTop: 4 }}>Random ID, assigned automatically when the account is created.</div>
         </div>
         <div>
           <label htmlFor="aeN">Full name <span className="req">*</span></label>
