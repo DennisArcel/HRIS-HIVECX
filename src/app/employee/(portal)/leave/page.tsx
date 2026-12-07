@@ -45,19 +45,7 @@ export default async function EmployeeLeave() {
         lead="Your annual allowance and every request you've filed." />
       <LeaveCalendar c={c} />
 
-      <div className="card mt">
-        <div className="cardhd"><div><div className="fig">LEAVE BALANCE · {c.today.slice(0, 4)}</div><h3>Where you stand</h3></div>
-          <span className={"tag " + (b.remaining > 3 ? "ok" : "wait")}>{b.remaining} days available</span></div>
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "18px 12px" }}>
-          <Mini label="Annual allowance" val={b.allowance} note="days / year" />
-          <Mini label="Used" val={b.used} note="approved leave" />
-          <Mini label="Pending" val={b.pending} note="awaiting approval" />
-          <Mini label="Remaining" val={<span style={{ color: "var(--ok)" }}>{b.remaining}</span>} note="bookable now" />
-        </div>
-        <p className="mut" style={{ fontSize: 12.5, margin: "16px 0 0" }}>
-          Rest days and holidays are not deducted from your balance.
-        </p>
-      </div>
+      
 
       <div className="card mt">
         <div className="cardhd"><div><div className="fig">APPLY FOR LEAVE</div><h3>New leave request</h3></div>

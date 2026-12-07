@@ -98,15 +98,6 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
         <div className="calhd"><div><div className="fig">MONTHLY ATTENDANCE</div><h3>{monthLabel(ym)}</h3></div></div>
         <AttendanceCalendar days={days} lead={lead} prev={prev} next={next} todayHref={`/employee/attendance?m=${cur}`} />
       </div>
-      <div className="grid g6 mt">
-        <Stat f="THIS MONTH" t="On time" v={<span style={{ color: "var(--ok)" }}>{mf.on}</span>} />
-        <Stat f="THIS MONTH" t="Late days" v={<span style={{ color: "var(--warn)" }}>{mf.late}</span>} />
-        <Stat f="THIS MONTH" t="Absences" v={<span style={{ color: "var(--bad)" }}>{mf.absent}</span>} />
-        <Stat f="THIS MONTH" t="On leave" v={<span style={{ color: "var(--leave)" }}>{mf.leave}</span>} />
-        <Stat f="THIS MONTH" t="Total late time" v={dur(mf.lateMin)} />
-        <Stat f="THIS MONTH" t="Incomplete" v={<span style={{ color: "var(--inc)" }}>{mf.inc}</span>} />
-        <Stat f="THIS MONTH" t="Workdays" v={mf.total} />
-      </div>
       <div className="card mt">
         <div className="cardhd"><div><div className="fig">ATTENDANCE CORRECTION</div><h3>Request a correction</h3></div></div>
         <p className="mut" style={{ fontSize: 13, margin: 0 }}>Forgot to clock in or out? Ask HR to correct the record — attendance can only be changed through an approved request, never edited directly.</p>
