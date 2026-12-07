@@ -177,7 +177,7 @@ export function DocumentsPanel({
           const isImg = IMG_EXT.includes(ext);
           return (
             <div key={d.id} className="dc-card" style={{ animationDelay: `${i * 70}ms`, position: "relative" }}>
-              {(admin || d.by === "you") && (
+              {(
                 <button
                   type="button"
                   className="dc-x"
