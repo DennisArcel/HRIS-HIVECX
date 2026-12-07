@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ACCEPT, IMG_EXT, MAX_BYTES, MAX_MB, WORKER_LABEL, extOf, labelFor, normalizeWorker, requirementsFor } from "@/lib/doc-types";
 import { deleteDocument, documentUrl, uploadDocument } from "@/lib/document-actions";
@@ -9,6 +10,25 @@ export type DocRow = { id: string; doc_type: string; file_name: string; size_byt
 
 const size = (n: number | null) =>
   n == null ? "" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+
+// Styles for the X button and the confirmation modal.
+const REMOVE_CSS = `
+.dc-x{position:absolute;top:10px;right:10px;z-index:5;width:30px;height:30px;padding:0;border-radius:999px;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.3);cursor:pointer;backdrop-filter:blur(4px);transition:.15s}
+.dc-x:hover{color:#fff;border-color:#ef4444;background:#ef4444}
+.dc-modal-bg{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px}
+.dc-modal{width:100%;max-width:400px;background:#141414;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.dc-modal h2{margin:0;font-size:18px;font-weight:600}
+.dc-modal p{margin:10px 0 0;font-size:14px;line-height:1.5;color:rgba(255,255,255,.65)}
+.dc-modal .dc-rm-file{display:block;margin-top:2px;color:#fff;word-break:break-all;border:0;padding:0;background:none}
+.dc-modal-err{color:#f87171;font-size:13.5px;margin-top:12px}
+.dc-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.dc-modal-actions button{border-radius:999px;padding:9px 18px;font-size:14px;cursor:pointer;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff}
+.dc-modal-actions button:hover:not(:disabled){background:rgba(255,255,255,.08)}
+.dc-modal-actions button.danger{background:#ef4444;border-color:#ef4444;font-weight:500}
+.dc-modal-actions button.danger:hover:not(:disabled){background:#dc2626}
+.dc-modal-actions button:disabled{opacity:.55;cursor:not-allowed}
+`;
 
 /**
  * Required-documents summary + one card per uploaded file (preview on top, details and buttons below).
@@ -34,6 +54,8 @@ export function DocumentsPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeErr, setRemoveErr] = useState<string | null>(null);
 
   const type = normalizeWorker(workerType);
   const { required, optional } = requirementsFor(type);
@@ -44,6 +66,26 @@ export function DocumentsPanel({
   const complete = required.length > 0 && done === required.length;
   const showAdd = admin || !complete;
   const [addType, setAddType] = useState(required.find((k) => !have.has(k)) ?? "other");
+
+  const confirmDoc = confirmId ? docs.find((d) => d.id === confirmId) ?? null : null;
+
+  function closeConfirm() {
+    if (removing) return;
+    setConfirmId(null);
+    setRemoveErr(null);
+  }
+
+  useEffect(() => {
+    if (!confirmId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !removing) {
+        setConfirmId(null);
+        setRemoveErr(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmId, removing]);
 
   function pick(key: string) {
     target.current = key;
@@ -82,18 +124,27 @@ export function DocumentsPanel({
   }
 
   async function remove(id: string) {
-    setConfirmId(null);
     const gone = docs.find((x) => x.id === id);
-    const r = await deleteDocument(id);
-    if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
-    setMsg({ ok: true, text: `${gone ? labelFor(gone.doc_type) : "Document"} removed.` });
-    if (gone && required.includes(gone.doc_type)) setAddType(gone.doc_type);
-    router.refresh();
+    setRemoving(true);
+    setRemoveErr(null);
+    try {
+      const r = await deleteDocument(id);
+      if (!r.ok) { setRemoveErr(r.error); return; }
+      setConfirmId(null);
+      setMsg({ ok: true, text: `${gone ? labelFor(gone.doc_type) : "Document"} removed.` });
+      if (gone && required.includes(gone.doc_type)) setAddType(gone.doc_type);
+      router.refresh();
+    } catch {
+      setRemoveErr("Couldn't remove the file. Please try again.");
+    } finally {
+      setRemoving(false);
+    }
   }
 
   return (
     <div style={{ display: "grid", gap: 18 }}>
       <DocStyles />
+      <style>{REMOVE_CSS}</style>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; onFile(f); }} />
 
       <div className="card" style={{ padding: 20, display: "grid", gap: 12 }}>
@@ -125,7 +176,20 @@ export function DocumentsPanel({
           const ext = extOf(d.file_name);
           const isImg = IMG_EXT.includes(ext);
           return (
-            <div key={d.id} className="dc-card" style={{ animationDelay: `${i * 70}ms` }}>
+            <div key={d.id} className="dc-card" style={{ animationDelay: `${i * 70}ms`, position: "relative" }}>
+              {(admin || d.by === "you") && (
+                <button
+                  type="button"
+                  className="dc-x"
+                  aria-label={`Remove ${labelFor(d.doc_type)}`}
+                  title="Remove"
+                  onClick={() => { setRemoveErr(null); setConfirmId(d.id); }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M2 2l10 10M12 2L2 12" />
+                  </svg>
+                </button>
+              )}
               <div className="dc-prev click" onClick={() => view(d.id)} title="Open file">
                 {url && isImg && /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt={d.file_name} />}
                 {url && !isImg && <iframe src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`} title={d.file_name} />}
@@ -145,15 +209,6 @@ export function DocumentsPanel({
                 </div>
                 <div className="dc-actions">
                   <button type="button" className="dc-mini" onClick={() => view(d.id)}>Open</button>
-                  {(admin || d.by === "you") && (confirmId === d.id ? (
-                    <>
-                      <span className="mut" style={{ fontSize: 13 }}>Remove this file?</span>
-                      <button type="button" className="dc-mini" onClick={() => remove(d.id)}>Yes</button>
-                      <button type="button" className="dc-mini" onClick={() => setConfirmId(null)}>No</button>
-                    </>
-                  ) : (
-                    <button type="button" className="dc-mini" onClick={() => setConfirmId(d.id)}>Remove</button>
-                  ))}
                 </div>
               </div>
             </div>
@@ -175,6 +230,35 @@ export function DocumentsPanel({
       </div>
 
       {docs.length === 0 && <p className="mut" style={{ margin: 0 }}>No documents uploaded yet.</p>}
+
+      {confirmDoc &&
+        createPortal(
+          <div className="dc-modal-bg" role="presentation" onClick={closeConfirm}>
+            <div
+              className="dc-modal"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="dc-rm-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 id="dc-rm-title">Remove this file?</h2>
+              <p>
+                Are you sure you want to remove this file?
+                <br />
+                <b style={{ color: "#fff" }}>{labelFor(confirmDoc.doc_type)}</b>
+                <span className="dc-rm-file">{confirmDoc.file_name}</span>
+              </p>
+              {removeErr && <div className="dc-modal-err">{removeErr}</div>}
+              <div className="dc-modal-actions">
+                <button type="button" onClick={closeConfirm} disabled={removing} autoFocus>Cancel</button>
+                <button type="button" className="danger" onClick={() => remove(confirmDoc.id)} disabled={removing}>
+                  {removing ? "Removing\u2026" : "Yes, remove"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -84,10 +84,14 @@ export async function deleteDocument(id: string): Promise<Res> {
     // The permission check above is the authority here, so an employee's delete uses the service role
     // (no extra Supabase delete policies needed). Admins keep using their own session as before.
     const db = me.admin ? me.sb : supabaseAdmin();
-    const { error: sErr } = await db.storage.from(BUCKET).remove([row.storage_path]);
-    if (sErr) return fail(sErr.message);
+
+    // Delete the database row first. If this fails, nothing has changed and the card stays intact.
     const { error: dErr } = await db.from("employee_documents").delete().eq("id", id);
     if (dErr) return fail(dErr.message);
+
+    // Then clean up the stored file. The row is already gone, so a failure here must not block the user.
+    const { error: sErr } = await db.storage.from(BUCKET).remove([row.storage_path]);
+    if (sErr) console.error("Storage cleanup failed for", row.storage_path, sErr.message);
 
     revalidatePath("/admin/documents");
     revalidatePath(`/admin/documents/${row.employee_id}`);
