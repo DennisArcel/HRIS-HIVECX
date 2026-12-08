@@ -1,13 +1,13 @@
 /**
  * Small red counter pill for sidebar links.
- * Pass the number from totalMissingDocs(sb). Renders nothing when count is 0.
+ * Renders nothing when count is 0. `label` is read out by screen readers, e.g. "missing documents".
  */
-export function NavBadge({ count }: { count: number }) {
+export function NavBadge({ count, label = "notifications" }: { count: number; label?: string }) {
   if (!count || count <= 0) return null;
   return (
     <span
-      aria-label={`${count} missing documents`}
-      title={`${count} missing documents`}
+      aria-label={`${count} ${label}`}
+      title={`${count} ${label}`}
       style={{
         marginLeft: "auto",
         minWidth: 20,

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
 import { NavBadge } from "./NavBadge";
-import { getMissingDocsCount } from "@/lib/missing-docs-action";
+import { getNavCounts, type NavCounts } from "@/lib/nav-counts-action";
 
 export const ADMIN_NAV = [
   { href: "/admin/dashboard", label: "Dashboard", icon: "grid" },
@@ -22,16 +22,21 @@ export const ADMIN_NAV = [
 
 export function SideNav() {
   const path = usePathname();
-  const [missing, setMissing] = useState(0);
+  const [counts, setCounts] = useState<NavCounts>({ docs: 0, attendance: 0 });
 
-  // Re-check on every page change so the counter updates after uploads/deletes.
+  // Re-check on every page change, and once a minute so new requests show up without clicking anything.
   useEffect(() => {
     let alive = true;
-    getMissingDocsCount()
-      .then((n) => { if (alive) setMissing(n); })
-      .catch(() => {});
-    return () => { alive = false; };
+    const load = () => getNavCounts().then((c) => { if (alive) setCounts(c); }).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(t); };
   }, [path]);
+
+  const badge = (href: string) =>
+    href === "/admin/documents" ? <NavBadge count={counts.docs} label="missing documents" />
+    : href === "/admin/attendance" ? <NavBadge count={counts.attendance} label="pending requests" />
+    : null;
 
   return (
     <nav className="navgrp" aria-label="Main navigation">
@@ -48,7 +53,7 @@ export function SideNav() {
           >
             <Icon name={n.icon} />
             <span>{n.label}</span>
-            {n.href === "/admin/documents" && <NavBadge count={missing} />}
+            {badge(n.href)}
           </Link>
         );
       })}
