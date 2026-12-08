@@ -4,6 +4,7 @@ import { computeHours, type AttRow, type LeaveRow, type ShiftInfo } from "@/lib/
 import { PayrollTable, type PRow } from "./PayrollTable";
 import { RunControls } from "./RunControls";
 import { PeriodPicker } from "./PeriodPicker";
+import { ExportExcel } from "./ExportExcel";
 import { manilaNow } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -99,7 +100,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         Period {per.label}. Pay comes from the clock: hourly rate = monthly salary ÷ 20 days ÷ 8 hours, multiplied by the hours each person clocked in and out. Employees receive a Payslip; independent contractors receive a Settlement. Contributions follow the 2026 SSS, PhilHealth and Pag-IBIG tables (half deducted per payslip). Verify against the official circulars before real use.
       </p>
 
-      <PeriodPicker periods={periods.map((x) => ({ from: x.from, label: x.label }))} current={per.from} />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+        <PeriodPicker periods={periods.map((x) => ({ from: x.from, label: x.label }))} current={per.from} />
+        <ExportExcel rows={rows} period={per} processed={processed} />
+      </div>
 
       {!processed && missing > 0 && (
         <p className="err-box" style={{ marginBottom: 14 }}>
