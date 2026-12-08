@@ -12,7 +12,7 @@ export const extOf = (name: string) => (name.includes(".") ? name.split(".").pop
 
 // Every document type the system accepts. Which ones are required is set in REQUIREMENTS below.
 export const DOC_TYPES: { key: string; label: string }[] = [
-  { key: "resume", label: "Resume / CV" },
+  { key: "resume", label: "Resume / Curriculum Vitae" },
   { key: "nbi", label: "NBI / Police clearance" },
   { key: "medical", label: "Medical record" },
   { key: "sss", label: "SSS" },

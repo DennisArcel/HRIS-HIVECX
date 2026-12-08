@@ -1,7 +1,10 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
+import { NavBadge } from "./NavBadge";
+import { getMissingDocsCount } from "@/lib/missing-docs-action";
 
 export const ADMIN_NAV = [
   { href: "/admin/dashboard", label: "Dashboard", icon: "grid" },
@@ -19,6 +22,17 @@ export const ADMIN_NAV = [
 
 export function SideNav() {
   const path = usePathname();
+  const [missing, setMissing] = useState(0);
+
+  // Re-check on every page change so the counter updates after uploads/deletes.
+  useEffect(() => {
+    let alive = true;
+    getMissingDocsCount()
+      .then((n) => { if (alive) setMissing(n); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [path]);
+
   return (
     <nav className="navgrp" aria-label="Main navigation">
       <div className="fig">MANAGEMENT</div>
@@ -34,6 +48,7 @@ export function SideNav() {
           >
             <Icon name={n.icon} />
             <span>{n.label}</span>
+            {n.href === "/admin/documents" && <NavBadge count={missing} />}
           </Link>
         );
       })}
