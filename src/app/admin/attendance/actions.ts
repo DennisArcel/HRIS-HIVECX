@@ -12,6 +12,12 @@ const nameOf = (p: unknown) => {
 const fdate = (s: string) =>
   new Date(s + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
 
+/** Sends the employee a notification. A failure is logged (so it can be diagnosed) but never blocks the approval itself. */
+async function notify(db: ReturnType<typeof supabaseAdmin>, row: { employee_id: string; kind: string; title: string; body: string; link: string }) {
+  const { error } = await db.from("notifications").insert(row);
+  if (error) console.error("[notify] could not save the notification:", error.message);
+}
+
 export async function decideFix(id: number, ok: boolean, remarks: string): Promise<R> {
   const admin = await requireAdmin();
   const db = supabaseAdmin();
@@ -53,7 +59,7 @@ export async function decideFix(id: number, ok: boolean, remarks: string): Promi
     action: ok ? "Attendance corrected" : "Correction rejected",
     detail: `${who} · ${f.work_date} · ${f.type}${ok ? " → " + String(f.requested_time).slice(0, 5) : ""}`,
   });
-  await db.from("notifications").insert({
+  await notify(db, {
     employee_id: f.employee_id,
     kind: "correction",
     title: ok ? "Attendance correction approved" : "Attendance correction rejected",
@@ -86,7 +92,7 @@ export async function decideReq(id: number, ok: boolean): Promise<R> {
     action: "Request " + status.toLowerCase(),
     detail: `${nameOf(r.profiles as Emb)} · ${r.type} · ${fdate(r.request_date)}`,
   });
-  await db.from("notifications").insert({
+  await notify(db, {
     employee_id: r.employee_id,
     kind: "hr",
     title: `Your ${r.type} request was ${status.toLowerCase()}`,

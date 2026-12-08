@@ -11,6 +11,12 @@ const nameOf = (p: unknown) => {
 const fdate = (s: string) =>
   new Date(s + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
 
+/** Sends the employee a notification. A failure is logged (so it can be diagnosed) but never blocks the approval itself. */
+async function notify(db: ReturnType<typeof supabaseAdmin>, row: { employee_id: string; kind: string; title: string; body: string; link: string }) {
+  const { error } = await db.from("notifications").insert(row);
+  if (error) console.error("[notify] could not save the notification:", error.message);
+}
+
 export async function decideLeave(id: number, ok: boolean, remarks: string): Promise<R> {
   const admin = await requireAdmin();
   const db = supabaseAdmin();
@@ -38,7 +44,7 @@ export async function decideLeave(id: number, ok: boolean, remarks: string): Pro
     action: "Leave " + status.toLowerCase(),
     detail: `${nameOf(l.profiles)} · ${l.type} · ${range}`,
   });
-  await db.from("notifications").insert({
+  await notify(db, {
     employee_id: l.employee_id,
     kind: "leave",
     title: "Leave request " + status.toLowerCase(),
@@ -104,7 +110,7 @@ export async function fileLeave(fd: FormData): Promise<R> {
     action: "Leave filed by HR",
     detail: `${p.full_name} · ${type} · ${range}`,
   });
-  await db.from("notifications").insert({
+  await notify(db, {
     employee_id: emp,
     kind: "leave",
     title: "HR filed leave for you",

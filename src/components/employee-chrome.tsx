@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Icon } from "./Icon";
 import { ago } from "@/lib/employee-calc";
 import { markAllRead, markRead, signOut } from "@/app/employee/actions";
@@ -77,6 +77,16 @@ export function TopBar({ notis }: { notis: Noti[] }) {
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
   const isRead = (n: Noti) => n.read || seen.has(String(n.id));
   const page = EMPLOYEE_NAV.find((n) => path === n.href || path.startsWith(n.href + "/"))?.label ?? "";
+
+  // Pick up new notifications (for example "Leave request approved") without the employee having to reload:
+  // refresh the server data every minute while the tab is open, and whenever they come back to the tab.
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const t = setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(t); window.removeEventListener("focus", tick); };
+  }, [router]);
+
   const unread = notis.filter((n) => !isRead(n)).length;
 
   function toggleTheme() {
