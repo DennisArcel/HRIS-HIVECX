@@ -1,16 +1,19 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import type QrScannerType from "qr-scanner";
 import { Icon } from "@/components/Icon";
 import { initials } from "@/lib/fmt";
-import { simulateToken, getHistory, type HistoryDay } from "./actions";
+import { simulateToken, getHistory, setEarlyOut, type HistoryDay, type HistoryRow } from "./actions";
 
 type Emp = { id: string; name: string; no: string | null };
 type Log = { ok: boolean; late?: boolean; msg: string; t: string; d: string };
 type Info = { name: string; code: string | null; position: string | null; photo: string | null };
-type Pop = Log & { kind?: "in" | "out"; emp: Info };
+type Pop = Log & { kind?: "in" | "out"; emp: Info; attId?: string; short?: boolean; worked?: string };
 type Cam = { id: string; label: string };
 
+// Never leave a button on "Saving…" forever: give up after 15 s and show an error
+const withTimeout = <T,>(p: Promise<T>, ms = 15000) =>
+  Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 const hm = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 const fmtD = (d: Date) => d.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" });
 const ds = () => fmtD(new Date());
@@ -158,12 +161,44 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
   const [histLoading, setHistLoading] = useState(false);
   const [histErr, setHistErr] = useState("");
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
+  // Early-out form (clock-out before completing 8 hours)
+  const [eoId, setEoId] = useState<string | null>(null);
+  const [eoReason, setEoReason] = useState("");
+  const [eoSaving, setEoSaving] = useState(false);
+  const [eoErr, setEoErr] = useState("");
   // Test date/time for "Simulate a scan" only. Camera scans always use the real date and time.
   // Time in is required; Time out is optional (when filled, a second scan is sent right after the first).
   const [simDate, setSimDate] = useState(todayIso);
   const [simIn, setSimIn] = useState("");
   const [simOut, setSimOut] = useState("");
   const testing = (simDate && simDate !== todayIso) || !!simIn || !!simOut;
+
+  function openEo(r: HistoryRow) { setEoId(r.id); setEoReason(r.reason ?? ""); setEoErr(""); }
+  // Early-out prompt inside the clock-out popup
+  const [popEo, setPopEo] = useState<"" | "saved">("");
+  const needsReason = !!pop && pop.ok && pop.kind === "out" && !!pop.short && !!pop.attId && popEo !== "saved";
+  async function savePopEo() {
+    if (!pop?.attId) return;
+    if (!eoReason.trim()) { setEoErr("Please enter the reason."); return; }
+    setEoSaving(true); setEoErr("");
+    try {
+      const res = await withTimeout(setEarlyOut(pop.attId, true, eoReason));
+      if (!res.ok) { setEoErr(res.msg); return; }
+      setPopEo("saved");
+    } catch { setEoErr("Couldn't save. Please try again."); }
+    finally { setEoSaving(false); }
+  }
+  async function saveEo(r: HistoryRow, on: boolean) {
+    if (on && !eoReason.trim()) { setEoErr("Please enter the reason."); return; }
+    setEoSaving(true); setEoErr("");
+    try {
+      const res = await withTimeout(setEarlyOut(r.id, on, eoReason));
+      if (!res.ok) { setEoErr(res.msg); return; }
+      setHist((days) => days.map((d) => ({ ...d, rows: d.rows.map((x) => (x.id === r.id ? { ...x, earlyOut: res.earlyOut, reason: res.reason } : x)) })));
+      setEoId(null);
+    } catch { setEoErr("Couldn't save. Please try again."); }
+    finally { setEoSaving(false); }
+  }
 
   /** Returns true when the server accepted the scan, so callers can chain a second scan. */
   async function handle(text: string, force: boolean, test?: { date?: string; time?: string }): Promise<boolean> {
@@ -180,10 +215,10 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
         const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 10000);   // never stay "busy" forever
         const r = await fetch("/api/scan", { signal: ctl.signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, testDate: test?.date || undefined, testTime: test?.time || undefined }) });
         clearTimeout(to);
-        const j = (await r.json().catch(() => null)) as { ok: boolean; msg: string; late?: boolean; kind?: "in" | "out"; emp?: Info; date?: string; time?: string } | null;
+        const j = (await r.json().catch(() => null)) as { ok: boolean; msg: string; late?: boolean; kind?: "in" | "out"; emp?: Info; date?: string; time?: string; attId?: string; short?: boolean; worked?: string } | null;
         res = { ok: !!j?.ok, late: j?.late, msg: j?.msg ?? (r.status === 401 ? "Unauthorized — please sign in again" : "Scan failed"), t: j?.time ?? hm(), d: j?.date ? fromIso(j.date) : ds() };
         if (j?.ok) lastHit.current[id] = Date.now();
-        if (j?.emp) popNext = { ...res, kind: j.kind, emp: j.emp };
+        if (j?.emp) popNext = { ...res, kind: j.kind, emp: j.emp, attId: j.attId, short: j.short, worked: j.worked };
       } catch { res = { ok: false, msg: "Could not reach the server", t: hm(), d: ds() }; }
       finally { busy.current = false; setChecking(false); }
     }
@@ -325,11 +360,13 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
   // Close the employee popup after 4 s, or with the Esc key
   useEffect(() => {
     if (!pop) return;
-    const t = setTimeout(() => setPop(null), 4000);
+    const t = needsReason ? undefined : setTimeout(() => setPop(null), popEo === "saved" ? 2500 : 4000);
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPop(null); };
     window.addEventListener("keydown", onKey);
-    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey); };
-  }, [pop]);
+    return () => { if (t) clearTimeout(t); window.removeEventListener("keydown", onKey); };
+  }, [pop, needsReason, popEo]);
+  // A new popup starts with an empty early-out form
+  useEffect(() => { setEoReason(""); setEoErr(""); setPopEo(""); }, [pop]);
 
   // Load the history for the chosen month whenever the window opens or the month changes
   useEffect(() => {
@@ -395,15 +432,59 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
                     {open && (
                       <div className="wrap" style={{ paddingBottom: 12 }}>
                         <table>
-                          <thead><tr>{["Employee", "In", "Out", "Worked"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                          <thead><tr>{["Employee", "In", "Out", "Worked", "Early out"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
                           <tbody>
                             {day.rows.map((r, i) => (
-                              <tr key={i}>
-                                <td>{r.name}{r.code ? <span className="mut"> · {r.code}</span> : null}</td>
-                                <td>{r.tin ?? <span className="mut">—</span>}{r.late && <span className="tag wait" style={{ marginLeft: 6 }}>Late</span>}</td>
-                                <td>{r.tout ?? <span className="mut">—</span>}</td>
-                                <td>{r.worked ?? (r.tin ? <span className="tag wait">{day.date === todayIso ? "On shift" : "No clock-out"}</span> : <span className="mut">—</span>)}</td>
-                              </tr>
+                              <Fragment key={r.id ?? i}>
+                                <tr>
+                                  <td>{r.name}{r.code ? <span className="mut"> · {r.code}</span> : null}</td>
+                                  <td>{r.tin ?? <span className="mut">—</span>}{r.late && <span className="tag wait" style={{ marginLeft: 6 }}>Late</span>}</td>
+                                  <td>{r.tout ?? <span className="mut">—</span>}</td>
+                                  <td>{r.worked ?? (r.tin ? <span className="tag wait">{day.date === todayIso ? "On shift" : "No clock-out"}</span> : <span className="mut">—</span>)}</td>
+                                  <td>
+                                    {r.earlyOut ? (
+                                      <>
+                                        <span className="tag wait">Early out</span>
+                                        {r.reason && <div className="mut" style={{ fontSize: 12, marginTop: 4, maxWidth: 220 }}>{r.reason}</div>}
+                                        <button type="button" style={{ marginTop: 6 }} onClick={() => openEo(r)}>Edit</button>
+                                      </>
+                                    ) : r.short ? (
+                                      <button type="button" onClick={() => openEo(r)}>Mark early out</button>
+                                    ) : (
+                                      <span className="mut">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                                {eoId === r.id && (
+                                  <tr>
+                                    <td colSpan={5}>
+                                      <div style={{ display: "grid", gap: 8, padding: "6px 0" }}>
+                                        <label htmlFor={"eo-" + r.id}>
+                                          Reason for early out · worked {r.worked ?? "—"} of 8h
+                                        </label>
+                                        <textarea
+                                          id={"eo-" + r.id}
+                                          rows={2}
+                                          maxLength={300}
+                                          value={eoReason}
+                                          onChange={(e) => setEoReason(e.target.value)}
+                                          placeholder="e.g. Sick, family emergency, approved by supervisor…"
+                                        />
+                                        {eoErr && <span style={{ color: "var(--bad)", fontSize: 13 }}>{eoErr}</span>}
+                                        <div className="row" style={{ gap: 8 }}>
+                                          <button type="button" className="pri" disabled={eoSaving} onClick={() => void saveEo(r, true)}>
+                                            {eoSaving ? "Saving…" : "Save early out"}
+                                          </button>
+                                          {r.earlyOut && (
+                                            <button type="button" disabled={eoSaving} onClick={() => void saveEo(r, false)}>Remove</button>
+                                          )}
+                                          <button type="button" disabled={eoSaving} onClick={() => setEoId(null)}>Cancel</button>
+                                        </div>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
                             ))}
                           </tbody>
                         </table>
@@ -439,7 +520,7 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
       {pop && (
         <div
           role="dialog" aria-modal="true" aria-label="Scanned employee"
-          onClick={() => setPop(null)}
+          onClick={() => { if (!needsReason) setPop(null); }}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "grid", placeItems: "center", zIndex: 100, padding: 16 }}
         >
           <div
@@ -463,8 +544,22 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
             <p style={{ margin: "16px 0 0", fontSize: 13.5, color: pop.ok ? (pop.late ? "var(--warn)" : "var(--ok)") : "var(--bad)" }}>
               {pop.ok && pop.kind ? `Clocked ${pop.kind === "in" ? "IN" : "OUT"} · ${pop.d} · ${pop.t}` : pop.msg}
             </p>
+            {pop.ok && pop.kind === "out" && pop.short && pop.attId && (
+              popEo === "saved" ? (
+                <p style={{ margin: "12px 0 0", fontSize: 13.5, color: "var(--ok)" }}>Early out saved.</p>
+              ) : (
+                <div style={{ marginTop: 16, padding: "14px 16px", border: "1px solid var(--warn, #f5b301)", borderRadius: 12, textAlign: "left", display: "grid", gap: 8 }}>
+                  <b style={{ fontSize: 14 }}>Early out · only {pop.worked} of 8h</b>
+                  <label htmlFor="pop-eo" className="mut" style={{ fontSize: 12.5 }}>Reason for leaving early</label>
+                  <textarea id="pop-eo" rows={2} maxLength={300} autoFocus value={eoReason} onChange={(e) => setEoReason(e.target.value)} placeholder="e.g. Sick, family emergency, approved by supervisor…" />
+                  {eoErr && <span style={{ color: "var(--bad)", fontSize: 13 }}>{eoErr}</span>}
+                  <button type="button" disabled={eoSaving} onClick={() => void savePopEo()}>{eoSaving ? "Saving…" : "Save early out"}</button>
+                  <span className="mut" style={{ fontSize: 12 }}>Skip it? You can still mark it later from History or the Attendance page.</span>
+                </div>
+              )
+            )}
             <button type="button" onClick={() => setPop(null)} style={{ marginTop: 14 }}>
-              Close
+              {needsReason ? "Skip for now" : "Close"}
             </button>
           </div>
         </div>

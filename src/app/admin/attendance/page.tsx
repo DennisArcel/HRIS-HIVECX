@@ -50,7 +50,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const [emps, shifts, att, leaves, hol, fixes, reqs, audit, mAtt, mLeaves, mHol, mFix] = await Promise.all([
     sb.from("profiles").select("id, full_name, shift_id, hired_on").eq("role", "employee").order("employee_code"),
     sb.from("shifts").select("id, name, start_time, end_time, rest_days"),
-    sb.from("attendance").select("employee_id, time_in, time_out").eq("work_date", today),
+    sb.from("attendance").select("employee_id, time_in, time_out, early_out, early_out_reason").eq("work_date", today),
     sb.from("leave_requests").select("employee_id").eq("status", "Approved").lte("from_date", today).gte("to_date", today),
     sb.from("holidays").select("name").eq("on_date", today),
     sb
@@ -65,7 +65,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       .order("created_at", { ascending: false })
       .limit(200),
     // ---- month data for the calendar ----
-    sb.from("attendance").select("employee_id, work_date, time_in, time_out").gte("work_date", first).lte("work_date", last).limit(5000),
+    sb.from("attendance").select("id, employee_id, work_date, time_in, time_out, early_out, early_out_reason").gte("work_date", first).lte("work_date", last).limit(5000),
     sb.from("leave_requests").select("employee_id, from_date, to_date").eq("status", "Approved").lte("from_date", last).gte("to_date", first),
     sb.from("holidays").select("name, on_date").gte("on_date", first).lte("on_date", last),
     sb
@@ -95,7 +95,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     else if (!tin) tag = nowM < mins(sh?.start_time ?? "09:00") ? <span className="tag">Not in yet</span> : <span className="tag bad">Absent</span>;
     else if (!tout) tag = <span className="tag wait">Clocked in</span>;
     else tag = mins(tin) > mins(sh?.start_time ?? "09:00") ? <span className="tag wait">Late</span> : <span className="tag ok">On time</span>;
-    return { e, sh, tin, tout, tag };
+    const early = !!r?.early_out;
+    const reason = (r?.early_out_reason as string | null) ?? null;
+    const under = !!tin && !!tout && mins(tout) - mins(tin) < 8 * 60;   // clocked out before completing 8 hours
+    return { e, sh, tin, tout, tag, early, reason, under };
   });
 
   // ---- build per-day summaries for the calendar ----
@@ -136,7 +139,14 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         } else if (mins(tin) > mins(start)) {
           label = `Late · ${mins(tin) - mins(start)} min`; cls = "wait"; counts.late++;
         } else { label = "On time"; cls = "ok"; counts.on++; }
-        dayRows.push({ name: e.full_name, shift: shiftLabel(sh), tin, tout, label, cls });
+        const short = !!tin && !!tout && mins(tout) - mins(tin) < 8 * 60;
+        dayRows.push({
+          name: e.full_name, shift: shiftLabel(sh), tin, tout, label, cls,
+          attId: (r?.id as string | undefined) ?? null,
+          short,
+          earlyOut: !!r?.early_out,
+          reason: (r?.early_out_reason as string | null) ?? null,
+        });
       }
     }
 
@@ -185,13 +195,17 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <thead><tr>{["Employee", "Shift", "In", "Out", "Status"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td className="mut" colSpan={5}>No employees yet.</td></tr>}
-            {rows.map(({ e, sh, tin, tout, tag }) => (
+            {rows.map(({ e, sh, tin, tout, tag, early, reason, under }) => (
               <tr key={e.id}>
                 <td><span className="av">{initials(e.full_name)}</span>{e.full_name}</td>
                 <td>{shiftLabel(sh)}</td>
                 <td>{tin ?? <Dash />}</td>
                 <td>{tout ?? <Dash />}</td>
-                <td>{tag}</td>
+                <td>
+                  {tag}
+                  {early ? <span className="tag wait" style={{ marginLeft: 6 }} title={reason ?? ""}>Early out</span> : under ? <span className="tag" style={{ marginLeft: 6 }}>Under 8h</span> : null}
+                  {early && reason && <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>{reason}</div>}
+                </td>
               </tr>
             ))}
           </tbody>

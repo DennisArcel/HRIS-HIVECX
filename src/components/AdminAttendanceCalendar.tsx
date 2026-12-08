@@ -1,8 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { useRouter } from "next/navigation";
+import { setEarlyOut } from "@/app/admin/scan/actions";
 
-export type DayRow = { name: string; shift: string; tin: string | null; tout: string | null; label: string; cls: string };
+export type DayRow = {
+  name: string; shift: string; tin: string | null; tout: string | null; label: string; cls: string;
+  attId: string | null; short: boolean; earlyOut: boolean; reason: string | null;   // early out: clocked out before 8 hours
+};
 export type DayFix = { name: string; type: string; requested: string | null; status: string; remarks: string | null };
 export type DayData = {
   k: string;
@@ -59,6 +64,22 @@ export default function AdminAttendanceCalendar({
 }) {
   const [sel, setSel] = useState<string | null>(days.find((d) => d.k === today)?.k ?? null);
   const cur = days.find((d) => d.k === sel) ?? null;
+  const router = useRouter();
+  const [eoId, setEoId] = useState<string | null>(null);
+  const [eoReason, setEoReason] = useState("");
+  const [eoSaving, setEoSaving] = useState(false);
+  const [eoErr, setEoErr] = useState("");
+  async function saveEo(attId: string, on: boolean) {
+    if (on && !eoReason.trim()) { setEoErr("Please enter the reason."); return; }
+    setEoSaving(true); setEoErr("");
+    try {
+      const res = await setEarlyOut(attId, on, eoReason);
+      if (!res.ok) { setEoErr(res.msg); return; }
+      setEoId(null);
+      router.refresh();
+    } catch { setEoErr("Couldn't save. Please try again."); }
+    finally { setEoSaving(false); }
+  }
 
   return (
     <div className="card mt">
@@ -108,6 +129,7 @@ export default function AdminAttendanceCalendar({
                 <span className={"tag " + (cur.counts.absent ? "bad" : "")}>{cur.counts.absent} absent</span>
                 {cur.counts.leave > 0 && <span className="tag info">{cur.counts.leave} on leave</span>}
                 {cur.counts.inc > 0 && <span className="tag wait">{cur.counts.inc} incomplete</span>}
+                {cur.rows.some((r) => r.earlyOut) && <span className="tag wait">{cur.rows.filter((r) => r.earlyOut).length} early out</span>}
               </div>
               <div className="wrap">
                 <table>
@@ -116,17 +138,45 @@ export default function AdminAttendanceCalendar({
                     {cur.rows.length === 0 && <tr><td className="mut" colSpan={5}>No employee records for this day.</td></tr>}
                     {[...cur.rows].sort((a, b) => rank(a.label) - rank(b.label)).map((r, i) => {
                       const fx = cur.fixes.find((f) => f.name === r.name);
+                      const open = eoId !== null && eoId === r.attId;
                       return (
-                        <tr key={i}>
-                          <td>{r.name}</td>
-                          <td>{r.tin ?? <span className="mut">—</span>}</td>
-                          <td>{r.tout ?? <span className="mut">—</span>}</td>
-                          <td>{hours(r.tin, r.tout) ?? <span className="mut">—</span>}</td>
-                          <td>
-                            <span className={"tag " + r.cls}>{r.label}</span>
-                            {fx && <span className={"tag " + (fx.status === "Approved" ? "ok" : fx.status === "Rejected" ? "bad" : "wait")} style={{ marginLeft: 6 }}>Correction {fx.status.toLowerCase()}</span>}
-                          </td>
-                        </tr>
+                        <Fragment key={i}>
+                          <tr>
+                            <td>{r.name}</td>
+                            <td>{r.tin ?? <span className="mut">—</span>}</td>
+                            <td>{r.tout ?? <span className="mut">—</span>}</td>
+                            <td>{hours(r.tin, r.tout) ?? <span className="mut">—</span>}</td>
+                            <td>
+                              <span className={"tag " + r.cls}>{r.label}</span>
+                              {fx && <span className={"tag " + (fx.status === "Approved" ? "ok" : fx.status === "Rejected" ? "bad" : "wait")} style={{ marginLeft: 6 }}>Correction {fx.status.toLowerCase()}</span>}
+                              {r.earlyOut && <span className="tag wait" style={{ marginLeft: 6 }}>Early out</span>}
+                              {r.earlyOut && r.reason && <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>{r.reason}</div>}
+                              {r.attId && (r.earlyOut || r.short) && (
+                                <div style={{ marginTop: 6 }}>
+                                  <button type="button" className="sm" onClick={() => { setEoId(r.attId); setEoReason(r.reason ?? ""); setEoErr(""); }}>
+                                    {r.earlyOut ? "Edit early out" : "Mark early out"}
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                          {open && r.attId && (
+                            <tr>
+                              <td colSpan={5}>
+                                <div style={{ display: "grid", gap: 8, padding: "6px 0" }}>
+                                  <label htmlFor={"eo-" + r.attId}>Reason for early out · worked {hours(r.tin, r.tout) ?? "—"} of 8h</label>
+                                  <textarea id={"eo-" + r.attId} rows={2} maxLength={300} value={eoReason} onChange={(e) => setEoReason(e.target.value)} placeholder="e.g. Sick, family emergency, approved by supervisor…" />
+                                  {eoErr && <span style={{ color: "var(--bad)", fontSize: 13 }}>{eoErr}</span>}
+                                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                    <button type="button" disabled={eoSaving} onClick={() => void saveEo(r.attId!, true)}>{eoSaving ? "Saving…" : "Save early out"}</button>
+                                    {r.earlyOut && <button type="button" disabled={eoSaving} onClick={() => void saveEo(r.attId!, false)}>Remove</button>}
+                                    <button type="button" disabled={eoSaving} onClick={() => setEoId(null)}>Cancel</button>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>

@@ -1,4 +1,5 @@
 import { getPortal, loadCtx } from "@/lib/employee-data";
+import { supabaseServer } from "@/lib/supabase/server";
 import {
   POLICY, dayState, longDate, mins, monthFacts, monthLabel, pad2, shortDate, ago, isRestDay, type Ctx,
 } from "@/lib/employee-calc";
@@ -15,7 +16,9 @@ const ST_LABEL: Record<string, string> = {
   none: "Not yet recorded", future: "Scheduled", leave: "Approved leave",
 };
 
-function ShiftCard({ c }: { c: Ctx }) {
+type Early = { reason: string | null } | undefined;
+
+function ShiftCard({ c, early }: { c: Ctx; early?: Early }) {
   const { shift: sh, today: Y } = c;
   const r = c.recs[Y], h = c.hols[Y];
   const off = h ? "Holiday · " + h : isRestDay(Y, sh) ? "Rest day" : "";
@@ -32,6 +35,7 @@ function ShiftCard({ c }: { c: Ctx }) {
     const late = off ? 0 : Math.max(0, mins(r.time_in) - mins(sh.start)), hrs = Math.max(0, mins(r.time_out) - mins(r.time_in));
     status = `Shift complete · ${Math.floor(hrs / 60)}h ${hrs % 60}m worked${off ? ` · ${off} work` : late ? ` · ${dur(late)} late` : " · On time"}`;
     cls = late > 0 ? "wait" : "ok";
+    if (early) { status += " · Early out"; cls = "wait"; }
   }
   return (
     <div className="card">
@@ -44,6 +48,11 @@ function ShiftCard({ c }: { c: Ctx }) {
         <div><div className="fig">ACTUAL IN</div><b className={r?.time_in ? "" : "miss"}>{r?.time_in ?? "—"}</b></div>
         <div><div className="fig">ACTUAL OUT</div><b className={r?.time_out ? "" : "miss"}>{r?.time_out ?? "—"}</b></div>
       </div>
+      {early && (
+        <p style={{ fontSize: 13.5, margin: "12px 0 0" }}>
+          <b>Early out</b>{early.reason ? <> · <span className="mut">Reason: {early.reason}</span></> : null}
+        </p>
+      )}
       {!r && !off && !onLeave && <p className="mut" style={{ fontSize: 12.5, margin: "12px 0 0" }}>Your arrival is recorded when HR scans your badge. Late arrivals are flagged automatically against your {sh.start} schedule.</p>}
     </div>
   );
@@ -65,6 +74,19 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
   const prev = ym > POLICY.minMonth ? `/employee/attendance?m=${shiftYm(-1)}` : null;
   const next = ym < POLICY.maxMonth ? `/employee/attendance?m=${shiftYm(1)}` : null;
 
+  // Early outs marked by HR (clocked out before completing 8 hours) for this month and for today's card
+  const sb = await supabaseServer();
+  const { data: { user } } = await sb.auth.getUser();
+  const first = `${ym}-01`, last = `${ym}-${pad2(lastDay)}`;
+  const [eoMonth, eoToday] = user
+    ? await Promise.all([
+        sb.from("attendance").select("work_date, early_out_reason").eq("employee_id", user.id).eq("early_out", true).gte("work_date", first).lte("work_date", last),
+        sb.from("attendance").select("work_date, early_out_reason").eq("employee_id", user.id).eq("early_out", true).eq("work_date", c.today),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const early: Record<string, { reason: string | null }> = {};
+  for (const e of [...(eoMonth.data ?? []), ...(eoToday.data ?? [])]) early[e.work_date as string] = { reason: (e.early_out_reason as string | null) ?? null };
+
   const days: CalDay[] = [];
   for (let d = 1; d <= lastDay; d++) {
     const k = `${ym}-${pad2(d)}`, s = dayState(k, c), r = c.recs[k];
@@ -76,12 +98,13 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
       k, n: d, st: s.st, label: ST_LABEL[s.st], sub, today: k === c.today,
       rows: [
         ["Date", longDate(k)],
-        ["Attendance status", ST_LABEL[s.st] + (s.st === "late" ? ` · ${dur(s.late)} late` : "")],
+        ["Attendance status", ST_LABEL[s.st] + (s.st === "late" ? ` · ${dur(s.late)} late` : "") + (early[k] ? " · Early out" : "")],
         ["Scheduled shift", `${c.shift.name} · ${c.shift.start} – ${c.shift.end}`],
         ["Actual clock-in", r?.time_in ?? "—"],
         ["Actual clock-out", r?.time_out ?? "—"],
         ["Total working hours", worked > 0 ? `${Math.floor(worked / 60)}h ${worked % 60}m` : "—"],
         ["Late by", s.st === "late" ? dur(s.late) : "0m"],
+        ...(early[k] ? [["Early out reason", early[k].reason ?? "—"] as [string, string]] : []),
         ["Notes", r?.note ?? (s.st === "leave" ? "On approved leave — no clock record" : s.st === "hol" ? c.hols[k] : s.st === "rest" ? "Scheduled rest day" : "None")],
       ],
       fixes: c.fixes.filter((f) => f.work_date === k).map((f) => ({ type: f.type, status: f.status, reason: f.reason, remarks: f.remarks })),
@@ -93,7 +116,7 @@ export default async function EmployeeAttendance({ searchParams }: { searchParam
     <>
       <PageHead eyebrow="Employee / Attendance" title={<>Every day,<br /><em>on record.</em></>}
         lead="Your shift, monthly attendance and correction requests — all in one place." />
-      <ShiftCard c={c} />
+      <ShiftCard c={c} early={early[c.today]} />
       <div className="card mt">
         <div className="calhd"><div><div className="fig">MONTHLY ATTENDANCE</div><h3>{monthLabel(ym)}</h3></div></div>
         <AttendanceCalendar days={days} lead={lead} prev={prev} next={next} todayHref={`/employee/attendance?m=${cur}`} />

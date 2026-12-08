@@ -91,5 +91,6 @@ export async function POST(req: Request) {
   const w = mins(time) - mins(rec.time_in);
   await audit("QR clock out", `${emp.full_name} · ${date} · ${time}${test ? " · TEST" : ""}`);
   await notify(`Clocked out at ${time}`, `${Math.floor(w / 60)}h ${w % 60}m worked`);
-  return reply({ ok: true, kind: "out", msg: `${emp.full_name} clocked OUT at ${time} · ${Math.floor(w / 60)}h ${w % 60}m worked` });
+  // Under the 8-hour quota: tell the scan page so HR can mark it as an early out and give the reason
+  return reply({ ok: true, kind: "out", attId: rec.id, short: w < 8 * 60, worked: `${Math.floor(w / 60)}h ${w % 60}m`, msg: `${emp.full_name} clocked OUT at ${time} · ${Math.floor(w / 60)}h ${w % 60}m worked` });
 }
