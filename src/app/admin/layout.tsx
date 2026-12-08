@@ -45,7 +45,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             </span>
           </div>
           <form action={signOut}>
-            <button className="ni" type="submit">
+            <button suppressHydrationWarning className="ni" type="submit">
               <Icon name="out" />
               <span>Sign out</span>
             </button>

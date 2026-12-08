@@ -133,9 +133,9 @@ export default function AdminAttendanceCalendar({
               </div>
               <div className="wrap">
                 <table>
-                  <thead><tr>{["Employee", "In", "Out", "Hours", "Status"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                  <thead><tr>{["Employee", "In", "Out", "Hours", "Status", "Early out"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
                   <tbody>
-                    {cur.rows.length === 0 && <tr><td className="mut" colSpan={5}>No employee records for this day.</td></tr>}
+                    {cur.rows.length === 0 && <tr><td className="mut" colSpan={6}>No employee records for this day.</td></tr>}
                     {[...cur.rows].sort((a, b) => rank(a.label) - rank(b.label)).map((r, i) => {
                       const fx = cur.fixes.find((f) => f.name === r.name);
                       const open = eoId !== null && eoId === r.attId;
@@ -149,20 +149,35 @@ export default function AdminAttendanceCalendar({
                             <td>
                               <span className={"tag " + r.cls}>{r.label}</span>
                               {fx && <span className={"tag " + (fx.status === "Approved" ? "ok" : fx.status === "Rejected" ? "bad" : "wait")} style={{ marginLeft: 6 }}>Correction {fx.status.toLowerCase()}</span>}
-                              {r.earlyOut && <span className="tag wait" style={{ marginLeft: 6 }}>Early out</span>}
-                              {r.earlyOut && r.reason && <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>{r.reason}</div>}
-                              {r.attId && (r.earlyOut || r.short) && (
-                                <div style={{ marginTop: 6 }}>
-                                  <button type="button" className="sm" onClick={() => { setEoId(r.attId); setEoReason(r.reason ?? ""); setEoErr(""); }}>
-                                    {r.earlyOut ? "Edit early out" : "Mark early out"}
+                            </td>
+                            <td>
+                              {r.earlyOut ? (
+                                <div style={{ display: "grid", gap: 6, maxWidth: 240 }}>
+                                  <span className="tag wait" style={{ width: "fit-content" }}>Early out</span>
+                                  <div style={{ fontSize: 13.5, lineHeight: 1.35 }}>
+                                    <span className="mut">Reason: </span><b>{r.reason ?? "—"}</b>
+                                  </div>
+                                  {r.attId && (
+                                    <button type="button" className="sm" style={{ width: "fit-content" }} onClick={() => { setEoId(r.attId); setEoReason(r.reason ?? ""); setEoErr(""); }}>
+                                      Edit early out
+                                    </button>
+                                  )}
+                                </div>
+                              ) : r.short && r.attId ? (
+                                <div style={{ display: "grid", gap: 6 }}>
+                                  <span className="mut" style={{ fontSize: 12.5 }}>Under 8h · no reason yet</span>
+                                  <button type="button" className="sm" style={{ width: "fit-content" }} onClick={() => { setEoId(r.attId); setEoReason(""); setEoErr(""); }}>
+                                    Mark early out
                                   </button>
                                 </div>
+                              ) : (
+                                <span className="mut">—</span>
                               )}
                             </td>
                           </tr>
                           {open && r.attId && (
                             <tr>
-                              <td colSpan={5}>
+                              <td colSpan={6}>
                                 <div style={{ display: "grid", gap: 8, padding: "6px 0" }}>
                                   <label htmlFor={"eo-" + r.attId}>Reason for early out · worked {hours(r.tin, r.tout) ?? "—"} of 8h</label>
                                   <textarea id={"eo-" + r.attId} rows={2} maxLength={300} value={eoReason} onChange={(e) => setEoReason(e.target.value)} placeholder="e.g. Sick, family emergency, approved by supervisor…" />

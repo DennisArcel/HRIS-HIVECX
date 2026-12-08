@@ -204,7 +204,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 <td>
                   {tag}
                   {early ? <span className="tag wait" style={{ marginLeft: 6 }} title={reason ?? ""}>Early out</span> : under ? <span className="tag" style={{ marginLeft: 6 }}>Under 8h</span> : null}
-                  {early && reason && <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>{reason}</div>}
+                  {early && reason && <div style={{ fontSize: 13, marginTop: 4 }}><span className="mut">Reason: </span><b>{reason}</b></div>}
                 </td>
               </tr>
             ))}
