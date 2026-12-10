@@ -133,7 +133,6 @@ export default async function LeavePage() {
                 ? `bonus days count INSIDE the ${p.annual_allowance_days}-day allowance (hard maximum)`
                 : `bonus days are ADDITIONAL to the ${p.annual_allowance_days}-day allowance`}
             </b>
-            . The values live in the <code>policy</code> table in Supabase.
           </p>
         </div>
       )}

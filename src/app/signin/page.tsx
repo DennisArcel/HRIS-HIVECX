@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { signIn } from "./actions";
+import { requestPasswordReset, signIn } from "./actions";
 
 const Check = () => (
   <svg className="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -32,9 +32,64 @@ function HexArt() {
   );
 }
 
-export default function SignIn() {
+function SignInForm({ onForgot }: { onForgot: () => void }) {
   const [state, action, pending] = useActionState(signIn, {});
   const [show, setShow] = useState(false);
+  return (
+    <form action={action} noValidate>
+      <div className="full">
+        <label htmlFor="lgU">Email or username <span className="req">*</span></label>
+        <input id="lgU" name="identifier" autoComplete="username" placeholder="username or email" required />
+      </div>
+      <div className="full">
+        <div className="label-row">
+          <label htmlFor="lgP">Password <span className="req">*</span></label>
+          <button type="button" className="lnk" onClick={onForgot}>Forgot password?</button>
+        </div>
+        <div className="pw">
+          <input id="lgP" name="password" type={show ? "text" : "password"} autoComplete="current-password" placeholder="Your password" required />
+          <button type="button" onClick={() => setShow((s) => !s)}>{show ? "Hide" : "Show"}</button>
+        </div>
+      </div>
+      {state.error && <div className="err-box" role="alert">{state.error}</div>}
+      <div className="full"><button className="pri wide" type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button></div>
+      <div className="hintbox">First time here? Sign in with the username and temporary password HR gave you — you’ll finish your profile and choose your own password next.</div>
+    </form>
+  );
+}
+
+function ForgotForm({ onBack }: { onBack: () => void }) {
+  const [state, action, pending] = useActionState(requestPasswordReset, {});
+
+  if (state.sent)
+    return (
+      <div className="stack">
+        <div className="hintbox" role="status">
+          If an account uses that email, we’ve sent a reset link to it. Check your inbox and spam folder — the link expires in 1 hour.
+        </div>
+        <div className="full"><button className="pri wide" type="button" onClick={onBack}>Back to sign in</button></div>
+      </div>
+    );
+
+  return (
+    <form action={action} noValidate>
+      <p className="mut full" style={{ margin: 0 }}>
+        Enter the email on your Hive HRIS account and we’ll send you a link to set a new password.
+      </p>
+      <div className="full">
+        <label htmlFor="fpE">Email <span className="req">*</span></label>
+        <input id="fpE" name="email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" required autoFocus />
+      </div>
+      {state.error && <div className="err-box" role="alert">{state.error}</div>}
+      <div className="full"><button className="pri wide" type="submit" disabled={pending}>{pending ? "Sending…" : "Send reset link"}</button></div>
+      <div className="full center"><button type="button" className="lnk" onClick={onBack}>Back to sign in</button></div>
+      <div className="hintbox">Don’t know which email is on your account, or can’t access it? Ask HR to reset your password.</div>
+    </form>
+  );
+}
+
+export default function SignIn() {
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
   return (
     <div className="login">
       <div className="login__art">
@@ -51,23 +106,13 @@ export default function SignIn() {
         <HexArt />
       </div>
       <div className="login__form">
-        <div className="logo"><i className="hxi" /><span>Hive HRIS<small>Sign in to continue</small></span></div>
-        <form action={action} noValidate>
-          <div className="full">
-            <label htmlFor="lgU">Email or username <span className="req">*</span></label>
-            <input id="lgU" name="identifier" autoComplete="username" placeholder="username or email" required />
-          </div>
-          <div className="full">
-            <label htmlFor="lgP">Password <span className="req">*</span></label>
-            <div className="pw">
-              <input id="lgP" name="password" type={show ? "text" : "password"} autoComplete="current-password" placeholder="Your password" required />
-              <button type="button" onClick={() => setShow((s) => !s)}>{show ? "Hide" : "Show"}</button>
-            </div>
-          </div>
-          {state.error && <div className="err-box" role="alert">{state.error}</div>}
-          <div className="full"><button className="pri wide" type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button></div>
-          <div className="hintbox">First time here? Sign in with the username and temporary password HR gave you — you'll finish your profile and choose your own password next.</div>
-        </form>
+        <div className="logo">
+          <i className="hxi" />
+          <span>Hive HRIS<small>{mode === "signin" ? "Sign in to continue" : "Reset your password"}</small></span>
+        </div>
+        {mode === "signin"
+          ? <SignInForm onForgot={() => setMode("forgot")} />
+          : <ForgotForm onBack={() => setMode("signin")} />}
       </div>
     </div>
   );

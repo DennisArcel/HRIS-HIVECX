@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { nextEmployeeCode } from "@/lib/employee-code";
 import type { Creds } from "@/lib/fmt";
 
-type Result = { error: string } | { ok: true; creds: Creds };
+type Result = { error: string } | { ok: true; creds: Creds; firstLogin?: boolean };
 
 const schema = z.object({
   code: z
@@ -225,7 +225,11 @@ export async function removeEmployee(id: string): Promise<{ error?: string }> {
   return {};
 }
 
-/** Supabase stores only a hash, so a lost temporary password can't be read back; issue a new one. */
+/**
+ * Supabase stores only a hash, so a lost password can't be read back; issue a new temporary one.
+ * - Profile not complete yet: they still get the full first-login setup (which includes choosing a password).
+ * - Profile complete (forgot their own password): they only choose a new password on next sign-in.
+ */
 export async function resetTempPassword(id: string): Promise<Result> {
   const admin = await requireAdmin();
   const db = supabaseAdmin();
@@ -235,10 +239,12 @@ export async function resetTempPassword(id: string): Promise<Result> {
     .eq("id", id)
     .single();
   if (!p) return { error: "Employee not found." };
-  if (p.profile_complete) return { error: "This employee already set their own password." };
   const pw = genTemp();
   const { error } = await db.auth.admin.updateUserById(id, { password: pw });
   if (error) return { error: error.message };
+  // Flag only — profile_complete stays as it is, so their details are never asked for again.
+  const { error: fe } = await db.from("profiles").update({ must_change_password: true }).eq("id", id);
+  if (fe) console.error("[resetTempPassword] could not set must_change_password:", fe);
   await audit(admin, "Temporary password reset", `${p.full_name} · ${p.employee_code}`);
-  return { ok: true, creds: { id: p.employee_code, name: p.full_name, user: p.username, pw } };
+  return { ok: true, creds: { id: p.employee_code, name: p.full_name, user: p.username, pw }, firstLogin: !p.profile_complete };
 }

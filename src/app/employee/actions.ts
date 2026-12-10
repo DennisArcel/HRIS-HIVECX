@@ -101,6 +101,7 @@ export async function changePassword(f: FormData): Promise<Result> {
   if (chk.error) return fail("Your current password is incorrect.");
   const up = await sb.auth.updateUser({ password: next });
   if (up.error) return fail(up.error.message);
+  await sb.from("profiles").update({ must_change_password: false }).eq("id", p.user.id);
   return done("Password updated successfully.", "/employee/profile");
 }
 
@@ -157,7 +158,7 @@ export async function completeSetup(f: FormData): Promise<Result> {
   const up = await p.sb.auth.updateUser({ password: pw });
   if (up.error && !/different|same/i.test(up.error.message)) return fail(up.error.message);
   // 3) mark complete (this is what the middleware checks), then best-effort timestamp
-  const fin = await p.sb.from("profiles").update({ profile_complete: true }).eq("id", p.user.id);
+  const fin = await p.sb.from("profiles").update({ profile_complete: true, must_change_password: false }).eq("id", p.user.id);
   if (fin.error) {
     console.error("[completeSetup] profile_complete update failed:", fin.error);
     return fail("Could not finish setup" + (process.env.NODE_ENV !== "production" ? `: ${fin.error.message}` : ". Please try again."));

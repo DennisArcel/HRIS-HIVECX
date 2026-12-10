@@ -49,7 +49,7 @@ export default async function EmployeeLeave() {
 
       <div className="card mt">
         <div className="cardhd"><div><div className="fig">APPLY FOR LEAVE</div><h3>New leave request</h3></div>
-          <span className="mut" style={{ fontSize: 13 }}>Available: <b style={{ color: "var(--tx)" }}>{b.remaining} days</b></span></div>
+          <span className="mut" style={{ fontSize: 13 }}></span></div>
         <LeaveForm today={c.today} shift={c.shift} hols={c.hols} remaining={b.remaining} />
       </div>
 

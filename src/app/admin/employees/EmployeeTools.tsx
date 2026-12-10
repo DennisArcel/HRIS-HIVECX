@@ -14,8 +14,11 @@ const genTemp = () => {
 const slug = (n: string) =>
   n.trim().toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean).join(".");
 
-function CredsModal({ c, created, onClose }: { c: Creds; created: boolean; onClose: () => void }) {
-  const text = `Hive HRIS sign-in\nName: ${c.name}\nUsername: ${c.user}\nTemporary password: ${c.pw}\nYou'll be asked to complete your profile and choose a new password on your first sign-in.`;
+function CredsModal({ c, created, firstLogin = true, onClose }: { c: Creds; created: boolean; firstLogin?: boolean; onClose: () => void }) {
+  const next = firstLogin
+    ? "You'll be asked to complete your profile and choose a new password on your first sign-in."
+    : "You'll be asked to choose a new password when you sign in.";
+  const text = `Hive HRIS sign-in\nName: ${c.name}\nUsername: ${c.user}\nTemporary password: ${c.pw}\n${next}`;
   const [copied, setCopied] = useState(false);
   return (
     <Modal>
@@ -351,6 +354,16 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
   const [removed, setRemoved] = useState<string | null>(null);   // name of the employee just removed, for the popup
   const [removeErr, setRemoveErr] = useState("");
   const [creds, setCreds] = useState<Creds | null>(null);
+  const [credsFirst, setCredsFirst] = useState(true);
+  const [resetFor, setResetFor] = useState<Row | null>(null);   // employee whose password reset is awaiting confirmation
+
+  function runReset(emp: Row) {
+    start(async () => {
+      const r = await resetTempPassword(emp.id);
+      if ("error" in r) setMsg(r.error);
+      else { setMsg(""); setCredsFirst(r.firstLogin ?? true); setCreds(r.creds); }
+    });
+  }
   const [msg, setMsg] = useState("");
   const [menu, setMenu] = useState<string | null>(null); // which row's "more" menu is open
   const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number }>({ right: 0 });
@@ -457,21 +470,17 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
                     </button>
                     {menu === e.id && (
                       <div className="pop" role="menu" style={{ position: "fixed", top: "auto", bottom: "auto", ...menuPos }}>
-                        {!e.profile_complete && (
-                          <button
-                            role="menuitem"
-                            onClick={() => {
-                              setMenu(null);
-                              start(async () => {
-                                const r = await resetTempPassword(e.id);
-                                if ("error" in r) setMsg(r.error);
-                                else { setMsg(""); setCreds(r.creds); }
-                              });
-                            }}
-                          >
-                            New temp password
-                          </button>
-                        )}
+                        <button
+                          role="menuitem"
+                          onClick={() => {
+                            setMenu(null);
+                            // Active employees (already set their own password) get a confirmation modal first.
+                            if (e.profile_complete) setResetFor(e);
+                            else runReset(e);
+                          }}
+                        >
+                          {e.profile_complete ? "Reset password" : "New temp password"}
+                        </button>
                         <button role="menuitem" className="bad" onClick={() => { setMenu(null); setTyped(""); setConfirm(e); }}>
                           Remove employee
                         </button>
@@ -561,7 +570,26 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
       {removed && <Notice kind="ok" title="Employee removed" msg={`${removed}'s account and records were deleted.`} onClose={() => setRemoved(null)} />}
       {removeErr && <Notice kind="bad" title="Couldn't remove the employee" msg={removeErr} onClose={() => setRemoveErr("")} />}
 
-      {creds && <CredsModal c={creds} created={false} onClose={() => setCreds(null)} />}
+      {resetFor && (
+        <Modal onClose={() => setResetFor(null)}>
+          <div className="fig">RESET PASSWORD</div>
+          <h3 style={{ margin: "10px 0 8px" }}>Reset {resetFor.full_name}&apos;s password?</h3>
+          <p className="mut" style={{ fontSize: 13.5, margin: "0 0 4px" }}>
+            Their current password will stop working. You&apos;ll get a temporary password to give them, and they&apos;ll choose a new one when they sign in. Their profile details stay as they are.
+          </p>
+          <div className="mact">
+            <button type="button" onClick={() => setResetFor(null)}>Cancel</button>
+            <button
+              type="button" className="pri" disabled={pending}
+              onClick={() => { const emp = resetFor; setResetFor(null); runReset(emp); }}
+            >
+              Reset password
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {creds && <CredsModal c={creds} created={false} firstLogin={credsFirst} onClose={() => setCreds(null)} />}
     </>
   );
 }
