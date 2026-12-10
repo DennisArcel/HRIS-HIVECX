@@ -14,6 +14,18 @@ const genTemp = () => {
 const slug = (n: string) =>
   n.trim().toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean).join(".");
 
+/** Landscape layout for the Profile and Edit windows: wide card, 4 columns, falls back to 2 and 1 on small screens. */
+const WIDE_CSS = `
+  *:has(> .lw){width:min(1040px,94vw)!important;max-width:min(1040px,94vw)!important;padding:30px 36px!important;max-height:92vh;overflow-y:auto}
+  .lw h3{font-size:22px}
+  .lw form{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .lw .half{grid-column:span 2}
+  .lw .pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px}
+  .lw .pgrid .ls{overflow-wrap:anywhere}
+  @media (max-width:900px){.lw form,.lw .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:560px){.lw form,.lw .pgrid{grid-template-columns:1fr}.lw .half{grid-column:auto}}
+`;
+
 function CredsModal({ c, created, onClose }: { c: Creds; created: boolean; onClose: () => void }) {
   const text = `Hive HRIS sign-in\nName: ${c.name}\nUsername: ${c.user}\nTemporary password: ${c.pw}\nYou'll be asked to complete your profile and choose a new password on your first sign-in.`;
   const [copied, setCopied] = useState(false);
@@ -265,6 +277,8 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
   return (
     <>
     <Modal onClose={onClose}>
+      <style>{WIDE_CSS}</style>
+      <div className="lw">
       <div className="fig">EDIT EMPLOYEE</div>
       <h3 style={{ margin: "6px 0 4px" }}>{e.full_name}</h3>
       <p className="mut" style={{ fontSize: 13, margin: 0 }}>
@@ -311,9 +325,6 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
           <label htmlFor="eeSE">Shift ends at <span className="req">*</span></label>
           <input id="eeSE" name="se" type="time" required defaultValue={se} />
         </div>
-        <div className="hintbox full" id="eeWh">
-          Worker type is set when the account is created and can&apos;t be changed. Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
-        </div>
         <div>
           <label htmlFor="eeB">Birthday</label>
           <input id="eeB" name="bd" type="date" defaultValue={e.birthday ?? ""} max={new Date().toLocaleDateString("en-CA")} />
@@ -322,19 +333,23 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
           <label htmlFor="eeP">Contact number</label>
           <input id="eeP" name="ph" type="tel" autoComplete="off" defaultValue={e.phone ?? ""} />
         </div>
-        <div className="full">
+        <div className="half">
           <label htmlFor="eeA">Home address</label>
           <input id="eeA" name="addr" autoComplete="off" defaultValue={e.address ?? ""} />
         </div>
-        <div className="full">
+        <div className="half">
           <label htmlFor="eeE">Emergency contact</label>
           <input id="eeE" name="ec" autoComplete="off" placeholder="Name · phone number" defaultValue={e.emergency_contact ?? ""} />
+        </div>
+        <div className="hintbox full" id="eeWh">
+          Worker type is set when the account is created and can&apos;t be changed. Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
         </div>
         <div className="full mact" style={{ margin: 0 }}>
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="pri" type="submit" disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
       </form>
+      </div>
     </Modal>
     {err && <Notice kind="bad" title="Couldn't save the changes" msg={err} onClose={() => setErr("")} />}
     </>
@@ -487,11 +502,14 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
 
       {profile && (
         <Modal onClose={() => setProfile(null)}>
+          <style>{WIDE_CSS}</style>
+          <div className="lw">
           <div className="fig">{profile.employee_code}</div>
           <h3 style={{ margin: "6px 0 12px" }}>
             {profile.full_name}{" "}
             {!profile.profile_complete && <span className="tag wait" style={{ verticalAlign: "middle" }}>Pending profile</span>}
           </h3>
+          <div className="pgrid">
           {([
             ["Position", profile.position],
             ["Worker type", profile.worker_type],
@@ -510,6 +528,7 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
               <span className="mut">{k}</span><br />{v}
             </div>
           ))}
+          </div>
           {!profile.profile_complete && (
             <p className="mut" style={{ fontSize: 12.5 }}>
               Personal details stay empty until the employee completes their profile on first sign-in.
@@ -519,6 +538,7 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
             <button onClick={() => setProfile(null)}>Close</button>
             <button className="pri" onClick={() => { setEditing(profile); setProfile(null); }}>{"Edit information"}</button>
           </div>
+        </div>
         </Modal>
       )}
 

@@ -6,6 +6,7 @@ import { signOut } from "@/app/signin/actions";
 import { SideNav, TopBar } from "@/components/admin-chrome";
 import { Icon } from "@/components/Icon";
 import { AdminMessageToaster } from "@/components/AdminMessageToaster";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const ini = (n: string) =>
   n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -25,6 +26,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   if (!me) redirect("/signin");
   if (me.role !== "admin") redirect("/employee/home");
   const since = new Date().toISOString(); // employee replies newer than this pop up while the page is open
+  // Unread employee replies: the red number on the Messages menu item. It refreshes whenever this layout refreshes
+  // (a new reply pops up, a conversation is opened, or the Messages page reloads itself).
+  const { count: unread } = await supabaseAdmin().from("hr_replies").select("id", { count: "exact", head: true }).eq("read", false);
+  const unreadReplies = unread ?? 0;
 
   return (
     <div className="shell">
@@ -35,7 +40,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             Hive HRIS<small>HR admin</small>
           </span>
         </Link>
-        <SideNav />
+        <SideNav unreadReplies={unreadReplies} />
         <div className="sidefoot">
           <div className="who">
             <span className="av">{ini(me.full_name)}</span>
