@@ -20,7 +20,7 @@ export const ADMIN_NAV = [
   { href: "/admin/qr", label: "QR Badges", icon: "qr" },
 ];
 
-export function SideNav() {
+export function SideNav({ unreadReplies = 0 }: { unreadReplies?: number }) {
   const path = usePathname();
   const [counts, setCounts] = useState<NavCounts>({ docs: 0, attendance: 0 });
 
@@ -36,6 +36,7 @@ export function SideNav() {
   const badge = (href: string) =>
     href === "/admin/documents" ? <NavBadge count={counts.docs} label="missing documents" />
     : href === "/admin/attendance" ? <NavBadge count={counts.attendance} label="pending requests" />
+    : href === "/admin/messages" ? <NavBadge count={unreadReplies} label="unread replies" />
     : null;
 
   return (
