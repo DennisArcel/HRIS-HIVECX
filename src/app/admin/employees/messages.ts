@@ -28,7 +28,7 @@ export async function sendMessage(fd: FormData): Promise<{ error: string } | { o
 
   const { error } = await db
     .from("notifications")
-    .insert({ employee_id: emp.id, kind: "hr", title: v.title, body: v.body, link: null, read: false });
+    .insert({ employee_id: emp.id, kind: "hr", title: v.title, body: v.body, link: null, read: false, admin_id: admin.id });
   if (error) return { error: "Couldn't send the message: " + error.message };
 
   await db.from("audit_log").insert({
@@ -42,8 +42,11 @@ export async function sendMessage(fd: FormData): Promise<{ error: string } | { o
 }
 /** Admin opened a conversation: mark that employee's replies as read (drives the unread badge and the employee's ✓✓). */
 export async function markRepliesRead(employeeId: string): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!/^[0-9a-f-]{36}$/i.test(employeeId)) return;
-  await supabaseAdmin().from("hr_replies").update({ read: true }).eq("employee_id", employeeId).eq("read", false);
+  // only this admin's replies (and unassigned ones): never mark another admin's unread replies as read
+  await supabaseAdmin().from("hr_replies").update({ read: true })
+    .eq("employee_id", employeeId).eq("read", false)
+    .or(`admin_id.eq.${admin.id},admin_id.is.null`);
   revalidatePath("/admin/messages");
 }
