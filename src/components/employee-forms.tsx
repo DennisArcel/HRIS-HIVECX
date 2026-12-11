@@ -162,11 +162,7 @@ export function LeaveForm({ today, shift, hols, remaining, gender }: {
         <input id="lvF" type="date" name="f" min={today} value={from} onChange={(e) => setFrom(e.target.value)} required /></div>
       <div><label htmlFor="lvTo">End date <span className="req">*</span></label>
         <input id="lvTo" type="date" name="to" min={from || today} value={to} onChange={(e) => setTo(e.target.value)} required /></div>
-      <div className="hintbox" aria-live="polite">
-        {n === null
-          ? "Pick your dates — the number of leave days is calculated automatically."
-          : <><b style={{ color: "var(--tx)" }}>{n} leave day{n === 1 ? "" : "s"}</b> — {cal ? "every calendar day counts" : "rest days and holidays are excluded"}.{type === "Vacation" && <> Available right now: <b style={{ color: "var(--tx)" }}>{remaining} days</b>.</>}</>}
-      </div>
+      
       <div className="full"><label htmlFor="lvR">Reason</label>
         <textarea id="lvR" name="why" rows={2} maxLength={500} placeholder="Optional context for HR" /></div>
     </ActionForm>
