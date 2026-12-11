@@ -3,7 +3,8 @@ import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { Modal } from "./ui";
-import { leaveDays, type Shift } from "@/lib/employee-calc";
+import type { Shift } from "@/lib/employee-calc";
+import { daysFor, leavesFor, typeDef } from "@/lib/leave-types";
 import {
   changePassword, completeSetup, signOutOthers, submitFix, submitLeave, updateContact, type Result,
 } from "@/app/employee/actions";
@@ -142,22 +143,29 @@ function PwField({ id, name, label, auto }: { id: string; name: string; label: s
 }
 
 /* ---------------- leave ---------------- */
-export function LeaveForm({ today, shift, hols, remaining }: { today: string; shift: Shift; hols: Record<string, string>; remaining: number }) {
+export function LeaveForm({ today, shift, hols, remaining, gender }: {
+  today: string; shift: Shift; hols: Record<string, string>; remaining: number; gender: string | null;
+}) {
+  const types = leavesFor(gender); // only the leaves that apply to this employee, names only
+  const [type, setType] = useState(types[0].key);
   const [from, setFrom] = useState(""); const [to, setTo] = useState("");
-  const n = from && to ? leaveDays(from, to, shift, hols) : null;
+  const n = from && to ? daysFor(type, from, to, shift.rest, new Set(Object.keys(hols))) : null;
+  const cal = !!typeDef(type)?.calendar;
   return (
     <ActionForm action={submitLeave} submit="Submit request"
-      popup={{ title: "Leave request sent!", body: "Your leave request has been sent to HR. Please wait for HR to approve it. You can check its status in Leave history below." }} onOk={() => { setFrom(""); setTo(""); }}>
+      popup={{ title: "Leave request sent!", body: "Your leave request has been sent to HR. Please wait for HR to approve it. You can check its status in Leave history below." }} onOk={() => { setFrom(""); setTo(""); setType(types[0].key); }}>
       <div><label htmlFor="lvT">Leave type <span className="req">*</span></label>
-        <select id="lvT" name="t"><option>Vacation</option><option>Sick</option><option>Emergency</option></select></div>
+        <select id="lvT" name="t" value={type} onChange={(e) => setType(e.target.value)}>
+          {types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select></div>
       <div><label htmlFor="lvF">Start date <span className="req">*</span></label>
         <input id="lvF" type="date" name="f" min={today} value={from} onChange={(e) => setFrom(e.target.value)} required /></div>
       <div><label htmlFor="lvTo">End date <span className="req">*</span></label>
         <input id="lvTo" type="date" name="to" min={from || today} value={to} onChange={(e) => setTo(e.target.value)} required /></div>
       <div className="hintbox" aria-live="polite">
         {n === null
-          ? "Pick your dates — the number of leave days is calculated automatically (rest days and holidays are excluded)."
-          : <><b style={{ color: "var(--tx)" }}>{n} leave day{n === 1 ? "" : "s"}</b> — rest days and holidays are excluded. Available right now: <b style={{ color: "var(--tx)" }}>{remaining} days</b>.</>}
+          ? "Pick your dates — the number of leave days is calculated automatically."
+          : <><b style={{ color: "var(--tx)" }}>{n} leave day{n === 1 ? "" : "s"}</b> — {cal ? "every calendar day counts" : "rest days and holidays are excluded"}.{type === "Vacation" && <> Available right now: <b style={{ color: "var(--tx)" }}>{remaining} days</b>.</>}</>}
       </div>
       <div className="full"><label htmlFor="lvR">Reason</label>
         <textarea id="lvR" name="why" rows={2} maxLength={500} placeholder="Optional context for HR" /></div>

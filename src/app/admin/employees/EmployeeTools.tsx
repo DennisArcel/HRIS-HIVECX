@@ -156,6 +156,14 @@ export function CreateEmployeeForm({ nextCode }: { nextCode: string }) {
           </select>
         </div>
         <div>
+          <label htmlFor="aeG">Gender <span className="req">*</span></label>
+          <select id="aeG" name="g" required defaultValue="">
+            <option value="" disabled>Select…</option>
+            <option>Female</option>
+            <option>Male</option>
+          </select>
+        </div>
+        <div>
           <label htmlFor="aeJ">Date hired <span className="req">*</span></label>
           <input id="aeJ" name="j" type="date" required defaultValue={new Date().toLocaleDateString("en-CA")} />
         </div>
@@ -301,6 +309,14 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
         <div>
           <label htmlFor="eeW">Worker type</label>
           <input id="eeW" value={e.worker_type ?? ""} readOnly disabled aria-describedby="eeWh" />
+        </div>
+        <div>
+          <label htmlFor="eeG">Gender</label>
+          <select id="eeG" name="g" defaultValue={e.gender ?? ""}>
+            {!e.gender && <option value="">Not set</option>}
+            <option>Female</option>
+            <option>Male</option>
+          </select>
         </div>
         <div>
           <label htmlFor="eeJ">Date hired <span className="req">*</span></label>
@@ -504,6 +520,7 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
           {([
             ["Position", profile.position],
             ["Worker type", profile.worker_type],
+            ["Gender", profile.gender || "Not set"],
             ["Date hired", fmtDate(profile.hired_on)],
             ["Username", profile.username],
             ["Birthday", profile.birthday ? fmtDate(profile.birthday) : "—"],

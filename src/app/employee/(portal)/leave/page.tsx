@@ -1,7 +1,8 @@
 import { getPortal, loadCtx } from "@/lib/employee-data";
 import {
-  bal, leaveDays, monthLabel, pad2, shortDate, ago, isRestDay, type Ctx,
+  bal, monthLabel, pad2, shortDate, ago, isRestDay, type Ctx,
 } from "@/lib/employee-calc";
+import { daysFor, typeLabel } from "@/lib/leave-types";
 import { PageHead, Mini, Table, Tag, Dash } from "@/components/employee-ui";
 import { LeaveForm } from "@/components/employee-forms";
 
@@ -15,7 +16,7 @@ function LeaveCalendar({ c }: { c: Ctx }) {
     const k = `${ym}-${pad2(d)}`;
     const lv = c.leaves.find((l) => ["Approved", "Pending"].includes(l.status) && k >= l.from_date && k <= l.to_date);
     const cls = c.hols[k] ? "hol" : isRestDay(k, c.shift) ? "rest" : lv ? (lv.status === "Approved" ? "leave" : "inc") : "";
-    cells.push(<div key={k} className={["day", cls, k === c.today ? "td" : ""].filter(Boolean).join(" ")} title={c.hols[k] ?? lv?.leave_type ?? ""}>{d}</div>);
+    cells.push(<div key={k} className={["day", cls, k === c.today ? "td" : ""].filter(Boolean).join(" ")} title={c.hols[k] ?? (lv ? typeLabel(lv.leave_type) : "")}>{d}</div>);
   }
   const L: [string, string][] = [["var(--leave)", "Approved leave"], ["var(--inc)", "Pending leave"], ["var(--info)", "Holiday"], ["var(--mut)", "Rest day"]];
   return (
@@ -50,14 +51,14 @@ export default async function EmployeeLeave() {
       <div className="card mt">
         <div className="cardhd"><div><div className="fig">APPLY FOR LEAVE</div><h3>New leave request</h3></div>
           <span className="mut" style={{ fontSize: 13 }}></span></div>
-        <LeaveForm today={c.today} shift={c.shift} hols={c.hols} remaining={b.remaining} />
+        <LeaveForm today={c.today} shift={c.shift} hols={c.hols} remaining={b.remaining} gender={p.me.gender} />
       </div>
 
       <div className="mt">
         <div className="fig" style={{ marginBottom: 8 }}>LEAVE HISTORY</div>
         <Table head={["Leave type", "Dates", "Days", "Submitted", "Status", "Remarks"]} empty="No leave requests yet."
           rows={c.leaves.map((l) => [
-            l.leave_type, `${shortDate(l.from_date)} → ${shortDate(l.to_date)}`, leaveDays(l.from_date, l.to_date, c.shift, c.hols),
+            typeLabel(l.leave_type), `${shortDate(l.from_date)} → ${shortDate(l.to_date)}`, daysFor(l.leave_type, l.from_date, l.to_date, c.shift.rest, new Set(Object.keys(c.hols))),
             ago(l.created_at), <Tag key="s" s={l.status} />,
             l.status === "Pending"
               ? (l.reason ? <>{l.reason} <span className="mut">· awaiting HR</span></> : <Dash />)

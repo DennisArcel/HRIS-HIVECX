@@ -1,14 +1,16 @@
 import { supabaseServer } from "@/lib/supabase/server";
 import { Decision } from "@/components/Decision";
 import { fmtDate } from "@/lib/fmt";
-import { leaveDays } from "@/lib/workdays";
+import { daysFor, typeLabel, computeBalances, leavesFor, type LeaveRow } from "@/lib/leave-types";
 import { decideLeave } from "./actions";
-import { FileLeaveForm, PolicyToggle } from "./LeaveTools";
+import { FileLeaveForm, LeaveBalances, PaidSelect, PolicyToggle, type EmpBalance } from "./LeaveTools";
 
 export const dynamic = "force-dynamic";
 
-type Emb = { full_name: string } | { full_name: string }[] | null;
-const nm = (p: unknown) => ((Array.isArray(p) ? p[0] : p) as { full_name?: string } | null)?.full_name ?? "—";
+type Emb = { full_name: string; worker_type?: string } | { full_name: string; worker_type?: string }[] | null;
+const one = (p: unknown) => (Array.isArray(p) ? p[0] : p) as { full_name?: string; worker_type?: string } | null;
+const nm = (p: unknown) => one(p)?.full_name ?? "—";
+const isIC = (p: unknown) => one(p)?.worker_type === "Independent contractor";
 const tagCls = (s: string) => (s === "Approved" ? "ok" : s === "Rejected" ? "bad" : "wait");
 
 function Stat({ fig, title, value }: { fig: string; title: string; value: React.ReactNode }) {
@@ -28,9 +30,9 @@ export default async function LeavePage() {
   const [lv, emps, shifts, hol, pol] = await Promise.all([
     sb
       .from("leave_requests")
-      .select("id, employee_id, type, from_date, to_date, status, hr_remarks, reason, profiles!employee_id(full_name)")
+      .select("id, employee_id, type, from_date, to_date, status, hr_remarks, reason, paid, solo_parent, profiles!employee_id(full_name, worker_type)")
       .order("from_date", { ascending: false }),
-    sb.from("profiles").select("id, full_name, shift_id").eq("role", "employee").order("full_name"),
+    sb.from("profiles").select("id, full_name, shift_id, worker_type, gender").eq("role", "employee").order("full_name"),
     sb.from("shifts").select("id, rest_days"),
     sb.from("holidays").select("on_date"),
     sb.from("policy").select("*").eq("id", true).single(),
@@ -39,8 +41,9 @@ export default async function LeavePage() {
   const holidays = new Set((hol.data ?? []).map((h) => h.on_date as string));
   const restBy = new Map((shifts.data ?? []).map((s) => [s.id, (s.rest_days ?? [0, 6]) as number[]]));
   const shiftOf = new Map((emps.data ?? []).map((e) => [e.id, e.shift_id]));
-  const days = (l: { employee_id: string; from_date: string; to_date: string }) =>
-    leaveDays(l.from_date, l.to_date, restBy.get(shiftOf.get(l.employee_id) ?? "day") ?? [0, 6], holidays);
+  const restOf = (empId: string) => restBy.get(shiftOf.get(empId) ?? "day") ?? [0, 6];
+  const days = (l: { employee_id: string; type: string; from_date: string; to_date: string }) =>
+    daysFor(l.type, l.from_date, l.to_date, restOf(l.employee_id), holidays);
 
   const list = [...(lv.data ?? [])].sort((a, b) => (a.status === "Pending" ? -1 : 0) - (b.status === "Pending" ? -1 : 0));
   const pending = list.filter((l) => l.status === "Pending").length;
@@ -52,6 +55,26 @@ export default async function LeavePage() {
     .slice(0, 8);
 
   const p = pol.data;
+  const vacationAllowance = Number(p?.annual_allowance_days ?? 15);
+
+  // each employee's leave days for the year
+  const byEmp = new Map<string, LeaveRow[]>();
+  for (const l of lv.data ?? []) {
+    const arr = byEmp.get(l.employee_id as string) ?? [];
+    arr.push({ type: l.type, from_date: l.from_date, to_date: l.to_date, status: l.status, paid: l.paid, solo_parent: l.solo_parent });
+    byEmp.set(l.employee_id as string, arr);
+  }
+  const balances: EmpBalance[] = (emps.data ?? []).map((e) => {
+    const b = computeBalances(byEmp.get(e.id as string) ?? [], year, restOf(e.id as string), holidays, vacationAllowance);
+    const keep = new Set(leavesFor(e.gender as string | null, { hr: true }).map((t) => t.key)); // only the leaves that apply
+    return {
+      id: e.id as string,
+      name: e.full_name as string,
+      contractor: e.worker_type === "Independent contractor",
+      rows: b.rows.filter((r) => keep.has(r.key)),
+      sil: b.sil,
+    };
+  });
 
   return (
     <>
@@ -61,7 +84,7 @@ export default async function LeavePage() {
         <br />
         <em>without the chase.</em>
       </h1>
-      <p className="lead">Review requests, see who is out, and manage the leave policy.</p>
+      <p className="lead">Review requests, see who is out, check everyone&apos;s leave days, and decide what is paid.</p>
 
       <div className="card">
         <div className="fig">WHO&apos;S OUT</div>
@@ -69,7 +92,7 @@ export default async function LeavePage() {
         {out.length === 0 && <p className="mut">Nobody is on leave soon.</p>}
         {out.map((l) => (
           <div className="ls" key={l.id}>
-            <b>{nm(l.profiles as Emb)}</b> <span className="mut">· {l.type} · {fmtDate(l.from_date)} → {fmtDate(l.to_date)}</span>
+            <b>{nm(l.profiles as Emb)}</b> <span className="mut">· {typeLabel(l.type)} · {fmtDate(l.from_date)} → {fmtDate(l.to_date)}</span>
           </div>
         ))}
       </div>
@@ -77,23 +100,30 @@ export default async function LeavePage() {
       <div className="grid g4 mt">
         <Stat fig="QUEUE" title="Pending" value={pending} />
         <Stat fig="THIS YEAR" title="Approved" value={approvedYear} />
-        <Stat fig="POLICY" title="Allowance" value={<>{p?.annual_allowance_days ?? "—"}<span style={{ fontSize: ".5em" }}> days</span></>} />
-        <Stat fig="POLICY" title="Monthly bonus" value={<>{p?.monthly_bonus_days ?? "—"}<span style={{ fontSize: ".5em" }}> days</span></>} />
+        <Stat fig="POLICY" title="Vacation allowance" value={<>{p?.annual_allowance_days ?? "—"}<span style={{ fontSize: ".5em" }}> days</span></>} />
+        <Stat fig="POLICY" title="Paid (Service Incentive)" value={<>5<span style={{ fontSize: ".5em" }}> days</span></>} />
       </div>
 
       <div className="card mt">
         <div className="cardhd"><div><div className="fig">APPROVAL QUEUE</div><h3>Leave requests</h3></div></div>
         <div className="wrap">
           <table>
-            <thead><tr>{["Employee", "Type", "Dates", "Days", "Status", "Remarks / action"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Employee", "Type", "Dates", "Days", "Paid", "Status", "Remarks / action"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>
-              {list.length === 0 && <tr><td className="mut" colSpan={6}>No leave requests.</td></tr>}
+              {list.length === 0 && <tr><td className="mut" colSpan={7}>No leave requests.</td></tr>}
               {list.map((l) => (
                 <tr key={l.id}>
                   <td>{nm(l.profiles as Emb)}</td>
-                  <td>{l.type}</td>
+                  <td>{typeLabel(l.type)}</td>
                   <td>{fmtDate(l.from_date)} → {fmtDate(l.to_date)}</td>
                   <td>{days(l)}</td>
+                  <td>
+                    {l.status === "Rejected" ? (
+                      <span className="mut">—</span>
+                    ) : (
+                      <PaidSelect id={l.id as number} paid={l.paid !== false} contractor={isIC(l.profiles)} />
+                    )}
+                  </td>
                   <td><span className={"tag " + tagCls(l.status)}>{l.status}</span></td>
                   <td>
                     {l.status === "Pending" ? (
@@ -101,7 +131,7 @@ export default async function LeavePage() {
                         id={l.id}
                         withRemarks
                         action={decideLeave}
-                        label={`${nm(l.profiles as Emb)}'s ${l.type.toLowerCase()} leave (${days(l)} working days)`}
+                        label={`${nm(l.profiles as Emb)}'s ${typeLabel(l.type).toLowerCase()} (${days(l)} days)`}
                       />
                     ) : (
                       l.hr_remarks ?? <span className="mut">—</span>
@@ -112,6 +142,11 @@ export default async function LeavePage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="card mt">
+        <div className="cardhd"><div><div className="fig">LEAVE DAYS · {year}</div><h3>Leave balance per employee</h3></div></div>
+        <LeaveBalances emps={balances} year={year} />
       </div>
 
       {p && (
@@ -139,7 +174,7 @@ export default async function LeavePage() {
 
       <div className="card mt">
         <h3>File leave for an employee</h3>
-        <FileLeaveForm emps={emps.data ?? []} />
+        <FileLeaveForm emps={(emps.data ?? []).map((e) => ({ id: e.id as string, full_name: e.full_name as string, worker_type: e.worker_type as string, gender: (e.gender as string | null) ?? null }))} />
       </div>
     </>
   );
