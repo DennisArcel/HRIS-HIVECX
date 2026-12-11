@@ -20,7 +20,7 @@ export default async function EmployeeProfile() {
 
   // Profile picture (set from the camera button on the avatar below).
   const sb = await supabaseServer();
-  const { data: av } = await sb.from("profiles").select("avatar_path, emergency_contact_relationship").eq("id", user.id).single();
+  const { data: av } = await sb.from("profiles").select("*").eq("id", user.id).single();
   const ecRel = (av?.emergency_contact_relationship as string | null) ?? "";
   // emergency_contact is stored as "Name · phone"; show it as "Name (Relationship) · phone"
   const [ecName, ...ecRest] = (e.emergency_contact ?? "").split("·");
@@ -37,7 +37,7 @@ export default async function EmployeeProfile() {
             <ProfileAvatar employeeId={user.id} name={e.full_name} url={photo} size={128} />
             <div>
               <h2 style={{ fontSize: 38, lineHeight: 1.1, margin: 0 }}>{e.full_name}</h2>
-              <div className="mut" style={{ fontSize: 16, marginTop: 8 }}>{e.employee_no} · {e.position} · {e.department}</div>
+              <div className="mut" style={{ fontSize: 16, marginTop: 8 }}>{e.employee_no} · {e.position}</div>
               <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <span className="tag ok" style={{ fontSize: 13, padding: "5px 14px" }}>{e.employment_status ?? "Active"}</span>
                 <span className="tag" style={{ fontSize: 13, padding: "5px 14px" }}>{shift.name}</span>
@@ -53,6 +53,7 @@ export default async function EmployeeProfile() {
           <Fld label="Full name" locked>{e.full_name}</Fld>
           <Fld label="Employee ID" locked>{dash(e.employee_no)}</Fld>
           <Fld label="Birthday" locked>{e.birthday ? shortDate(e.birthday) : "—"}</Fld>
+          <Fld label="Gender" locked>{dash(av?.gender as string | null | undefined)}</Fld>
           <Fld label="Contact number">{dash(e.phone)}</Fld>
           <Fld label="Address">{dash(e.address)}</Fld>
           <Fld label="Emergency contact">{ecLine}</Fld>
@@ -60,7 +61,6 @@ export default async function EmployeeProfile() {
         <div className="card">
           <div className="fig">EMPLOYMENT INFORMATION</div><h3 style={{ marginTop: 4 }}>Your role</h3>
           <Fld label="Position" locked>{dash(e.position)}</Fld>
-          <Fld label="Department" locked>{dash(e.department)}</Fld>
           <Fld label="Date hired" locked>{shortDate(e.hired_on)}</Fld>
           <Fld label="Employment status" locked>{dash(e.employment_status)}</Fld>
           <Fld label="Assigned shift" locked>{shift.name} · {shift.start}–{shift.end}</Fld>

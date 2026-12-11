@@ -20,15 +20,14 @@ export type LeaveTypeDef = {
 export const SIL_POOL = 5;
 
 export const LEAVE_TYPES: LeaveTypeDef[] = [
-  { key: "Service Incentive", label: "Service Incentive Leave", allowance: 5, calendar: false, sil: true, note: "5 paid days a year" },
   { key: "Sick", label: "Sick Leave", allowance: null, calendar: false, sil: true, note: "Unlimited · 5 days paid if Service Incentive Leave is unused" },
   { key: "Vacation", label: "Vacation Leave", allowance: 15, calendar: false, sil: true, note: "Up to the yearly allowance · 5 days paid if Service Incentive Leave is unused" },
   { key: "Emergency", label: "Emergency Leave", allowance: null, calendar: false, sil: true, note: "5 days paid if Service Incentive Leave is unused" },
-  { key: "Maternity", label: "Maternity Leave", allowance: 105, calendar: true, sil: false, law: "RA 11210", genders: ["Female"], note: "105 days, +15 days if solo parent" },
-  { key: "Paternity", label: "Paternity Leave", allowance: 7, calendar: false, sil: false, law: "RA 8187", genders: ["Male"], note: "7 days" },
-  { key: "Solo Parent", label: "Solo Parent Leave", allowance: 7, calendar: false, sil: false, law: "RA 11861", note: "7 days" },
+  { key: "Maternity", label: "Maternity Leave", allowance: 105, calendar: true, sil: false, genders: ["Female"], note: "105 days, +15 days if solo parent" },
+  { key: "Paternity", label: "Paternity Leave", allowance: 7, calendar: false, sil: false, genders: ["Male"], note: "7 days" },
+  { key: "Solo Parent", label: "Solo Parent Leave", allowance: 7, calendar: false, sil: false, note: "7 days" },
   { key: "VAWC", label: "VAWC Leave", allowance: 10, calendar: false, sil: false, law: "RA 9262", genders: ["Female"], note: "10 days" },
-  { key: "Special Leave for Women", label: "Special Leave for Women", allowance: 60, calendar: true, sil: false, law: "RA 9710", genders: ["Female"], note: "Up to 2 months" },
+  { key: "Special Leave for Women", label: "Special Leave for Women", allowance: 60, calendar: true, sil: false, genders: ["Female"], note: "Up to 2 months" },
 ];
 
 export const LEAVE_KEYS = LEAVE_TYPES.map((t) => t.key);
