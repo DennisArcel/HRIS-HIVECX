@@ -6,20 +6,17 @@ import { Chat, type Emp, type Sent, type Reply } from "./Chat";
 export const dynamic = "force-dynamic";
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ to?: string }> }) {
-  const admin = await requireAdmin();   // each HR admin only sees their own conversations
+  await requireAdmin();
   const { to } = await searchParams;
   const db = supabaseAdmin();
 
   const [{ data: emps }, { data: sent, error }, { data: reps }] = await Promise.all([
     db.from("profiles").select("*").eq("role", "employee").order("employee_code"),
-    // Only chat messages written by this admin: kind "hr" with NO link. Clock-in / clock-out notices and request decisions also
+    // Only chat messages written by HR: kind "hr" with NO link. Clock-in / clock-out notices and request decisions also
     // have kind "hr" but carry a link, so they stay out of the conversations (and out of the 500 limit).
     db.from("notifications").select("id, employee_id, title, body, read, created_at").eq("kind", "hr").is("link", null)
-      .eq("admin_id", admin.id)   // only messages THIS admin sent
       .order("created_at", { ascending: false }).limit(500),
-    // Replies addressed to this admin, plus replies nobody has been assigned to yet (employee wrote before any admin did).
     db.from("hr_replies").select("id, employee_id, body, read, created_at")
-      .or(`admin_id.eq.${admin.id},admin_id.is.null`)
       .order("created_at", { ascending: false }).limit(1000),
   ]);
 
