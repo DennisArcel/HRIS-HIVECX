@@ -149,28 +149,7 @@ export default async function LeavePage() {
         <LeaveBalances emps={balances} year={year} />
       </div>
 
-      {p && (
-        <div className="card mt">
-          <div className="cardhd">
-            <div><div className="fig">LEAVE POLICY</div><h3>Rules the whole system uses</h3></div>
-            <PolicyToggle />
-          </div>
-          <div className="pol">
-            <div><div className="fig">ANNUAL ALLOWANCE</div><b>{p.annual_allowance_days} days</b></div>
-            <div><div className="fig">MONTHLY BONUS</div><b>{p.monthly_bonus_days} days</b></div>
-            <div><div className="fig">LATENESS THRESHOLD</div><b>{p.lateness_forfeit_minutes} min</b></div>
-            <div><div className="fig">CONSECUTIVE LATE</div><b>{p.consecutive_late_forfeit_days} days</b></div>
-          </div>
-          <p className="mut" style={{ fontSize: 13, margin: "14px 0 0" }}>
-            Current rule:{" "}
-            <b style={{ color: "var(--tx)" }}>
-              {p.allowance_includes_bonus
-                ? `bonus days count INSIDE the ${p.annual_allowance_days}-day allowance (hard maximum)`
-                : `bonus days are ADDITIONAL to the ${p.annual_allowance_days}-day allowance`}
-            </b>
-          </p>
-        </div>
-      )}
+      
 
       <div className="card mt">
         <h3>File leave for an employee</h3>
