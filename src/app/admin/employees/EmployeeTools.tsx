@@ -243,10 +243,11 @@ function Notice({ kind, title, msg, onClose }: { kind: "ok" | "bad"; title: stri
 
 type SalaryRow = Row & { salary_monthly?: number | string | null };
 
-/** Admin-only edit form for one employee. Worker type is shown but locked: it is set when the account is created. */
+/** Admin-only edit form for one employee. Saving asks for confirmation first. */
 function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Record<string, string>; onClose: () => void; onSaved: (name: string) => void }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
+  const [toSave, setToSave] = useState<FormData | null>(null); // form data waiting for confirmation
   const [ss, se] = (shifts[e.shift_id] ?? "09:00–18:00").split("–");
   const salary = Number((e as SalaryRow).salary_monthly ?? 0);
 
@@ -262,6 +263,11 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
       if (len <= 0) return setErr("The shift must end later in the same day than it starts. Overnight shifts aren't supported yet.");
       if (len < 480) return setErr(`A shift must be at least 8 hours long. This one is ${Math.floor(len / 60)} h ${len % 60} min: move the end time later or the start time earlier.`);
     }
+    setToSave(fd);
+  }
+
+  function save(fd: FormData) {
+    setToSave(null);
     start(async () => {
       try {
         const r = await updateEmployee(e.id, fd);
@@ -308,7 +314,10 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
         </div>
         <div>
           <label htmlFor="eeW">Worker type</label>
-          <input id="eeW" value={e.worker_type ?? ""} readOnly disabled aria-describedby="eeWh" />
+          <select id="eeW" name="ty" defaultValue={e.worker_type ?? "Employee"}>
+            <option>Employee</option>
+            <option>Independent contractor</option>
+          </select>
         </div>
         <div>
           <label htmlFor="eeG">Gender</label>
@@ -330,8 +339,8 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
           <label htmlFor="eeSE">Shift ends at <span className="req">*</span></label>
           <input id="eeSE" name="se" type="time" required defaultValue={se} />
         </div>
-        <div className="hintbox full" id="eeWh">
-          Worker type is set when the account is created and can&apos;t be changed. Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
+        <div className="hintbox full">
+          Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
         </div>
         <div>
           <label htmlFor="eeB">Birthday</label>
@@ -355,6 +364,28 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
         </div>
       </form>
     </Modal>
+    {toSave && (
+      <div
+        role="dialog" aria-modal="true" aria-label="Confirm changes"
+        onClick={(ev) => { ev.stopPropagation(); setToSave(null); }}
+        style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}
+      >
+        <div
+          onClick={(ev) => ev.stopPropagation()}
+          style={{ width: "min(380px, 100%)", background: "var(--panel, #181818)", border: "1px solid var(--line, #2a2a2a)", borderRadius: 20, padding: 24 }}
+        >
+          <div className="fig">CONFIRM CHANGES</div>
+          <h3 style={{ margin: "10px 0 8px" }}>Save changes to {e.full_name}?</h3>
+          <p className="mut" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
+            Their record will be updated and the edit logged in the audit trail.
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18 }}>
+            <button type="button" autoFocus onClick={() => setToSave(null)}>Cancel</button>
+            <button type="button" className="pri" onClick={() => save(toSave)}>Save</button>
+          </div>
+        </div>
+      </div>
+    )}
     {err && <Notice kind="bad" title="Couldn't save the changes" msg={err} onClose={() => setErr("")} />}
     </>
   );

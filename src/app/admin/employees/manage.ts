@@ -138,7 +138,7 @@ export async function createEmployee(fd: FormData): Promise<Result> {
   return { ok: true, creds: { id: code, name: v.n, user: v.user, pw: v.pw } };
 }
 
-const editSchema = schema.omit({ ty: true, pw: true }).extend({
+const editSchema = schema.omit({ pw: true }).extend({
   bd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid birthday.").or(z.literal("")),
   ph: z.string().trim().max(40, "Contact number is too long."),
   addr: z.string().trim().max(200, "Address is too long."),
@@ -146,7 +146,7 @@ const editSchema = schema.omit({ ty: true, pw: true }).extend({
   g: z.string().refine((x) => x === "" || x === "Female" || x === "Male", "Choose Female or Male."),
 });
 
-/** Admin edits an employee's details. Worker type is deliberately not editable here (it is fixed when the account is created). */
+/** Admin edits an employee's details. */
 export async function updateEmployee(id: string, fd: FormData): Promise<{ error?: string }> {
   const admin = await requireAdmin();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Bad employee id." };
@@ -157,7 +157,7 @@ export async function updateEmployee(id: string, fd: FormData): Promise<{ error?
 
   const { data: old } = await db
     .from("profiles")
-    .select("role, employee_code, full_name, username, email, position, salary_monthly, hired_on, shift_id, birthday, phone, address, emergency_contact, gender")
+    .select("role, employee_code, full_name, username, email, position, salary_monthly, hired_on, shift_id, birthday, phone, address, emergency_contact, gender, worker_type")
     .eq("id", id)
     .single();
   if (!old) return { error: "Employee not found." };
@@ -178,7 +178,7 @@ export async function updateEmployee(id: string, fd: FormData): Promise<{ error?
     .from("profiles")
     .update({
       employee_code: v.code, full_name: v.n, username: v.user, email: v.email, position: v.r,
-      salary_monthly: v.s, hired_on: v.j, shift_id: shift.id,
+      salary_monthly: v.s, hired_on: v.j, shift_id: shift.id, worker_type: v.ty,
       birthday: v.bd || null, phone: v.ph || null, address: v.addr || null, emergency_contact: v.ec || null,
       ...(v.g ? { gender: v.g } : {}),
     })
@@ -209,6 +209,7 @@ export async function updateEmployee(id: string, fd: FormData): Promise<{ error?
     (v.ph || null) !== (old.phone ?? null) && "Contact number", (v.addr || null) !== (old.address ?? null) && "Address",
     (v.ec || null) !== (old.emergency_contact ?? null) && "Emergency contact",
     v.g && v.g !== (old.gender ?? "") && "Gender",
+    v.ty !== old.worker_type && "Worker type",
   ].filter(Boolean);
   if (changed.length) await audit(admin, "Employee details edited", `${v.n} · ${v.code} · ${changed.join(", ")}`);
   revalidatePath("/admin/employees");
