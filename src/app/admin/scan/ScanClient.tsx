@@ -149,7 +149,7 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
   const alive = useRef(true);                            // false once the page is left
   const engine = useRef<Engine | null>(null);            // the fast engine, when it is the one running
   const legacy = useRef(false);                          // true after the fast engine failed: use qr-scanner from now on
-  const [engineName, setEngineName] = useState<EngineName | "">("");
+  const [, setEngineName] = useState<EngineName | "">("");   // which engine is running (not shown in the UI)
   const [badImg, setBadImg] = useState("");   // photo URL that failed to load, so initials are shown instead
   const [pop, setPop] = useState<Pop | null>(null);   // employee details popup
   // History window (one month at a time, loaded only when opened)
@@ -525,9 +525,11 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(420px, 100%)", background: "var(--card, #141414)", border: "1px solid var(--bd, #2a2a2a)", borderRadius: 20, padding: "32px 28px 22px", textAlign: "center" }}
+            style={{ width: "min(420px, 100%)", maxHeight: "calc(100dvh - 32px)", display: "flex", flexDirection: "column", background: "var(--card, #141414)", border: "1px solid var(--bd, #2a2a2a)", borderRadius: 20, textAlign: "center" }}
           >
-            <div style={{ width: 168, height: 168, margin: "0 auto 20px", borderRadius: "50%", border: "3px solid var(--ac, #f5b301)", overflow: "hidden", background: "#1d1d1d", display: "grid", placeItems: "center" }}>
+            {/* Scrolls when the screen is short; the Skip / Close button below stays pinned and always visible */}
+            <div style={{ overflowY: "auto", minHeight: 0, padding: "28px 28px 8px" }}>
+            <div style={{ width: "clamp(96px, 22vh, 168px)", height: "clamp(96px, 22vh, 168px)", margin: "0 auto 20px", borderRadius: "50%", border: "3px solid var(--ac, #f5b301)", overflow: "hidden", background: "#1d1d1d", display: "grid", placeItems: "center" }}>
               {pop.emp.photo && pop.emp.photo !== badImg ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={pop.emp.photo} alt={pop.emp.name} onError={() => setBadImg(pop.emp.photo ?? "")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -558,13 +560,30 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
                 </div>
               )
             )}
-            <button type="button" onClick={() => setPop(null)} style={{ marginTop: 14 }}>
-              {needsReason ? "Skip for now" : "Close"}
-            </button>
+            </div>
+            <div style={{ padding: "12px 28px 22px", borderTop: "1px solid var(--bd, #2a2a2a)" }}>
+              <button type="button" onClick={() => setPop(null)} style={{ width: "100%" }}>
+                {needsReason ? "Skip for now" : "Close"}
+              </button>
+            </div>
           </div>
         </div>
       )}
-      {checking && <div className="hintbox" role="status" style={{ marginBottom: 14 }}>Checking badge…</div>}
+      {checking && (
+        <div
+          role="status" aria-live="polite" aria-label="Checking badge"
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "grid", placeItems: "center", zIndex: 105, padding: 16 }}
+        >
+          <div style={{ width: "min(300px, 100%)", background: "var(--card, #141414)", border: "1px solid var(--bd, #2a2a2a)", borderRadius: 20, padding: "32px 28px", textAlign: "center" }}>
+            <div
+              aria-hidden="true"
+              style={{ width: 44, height: 44, margin: "0 auto 18px", borderRadius: "50%", border: "4px solid var(--bd, #2a2a2a)", borderTopColor: "var(--ac, #f5b301)", animation: "sp 0.8s linear infinite" }}
+            />
+            <b style={{ fontSize: 16 }}>Checking badge…</b>
+            <p className="mut" style={{ fontSize: 12.5, margin: "6px 0 0" }}>One moment, please.</p>
+          </div>
+        </div>
+      )}
       {banner && !checking && (
         <div className={"hintbox"} role="status" aria-live="polite"
           style={{ marginBottom: 14, color: banner.ok ? (banner.late ? "var(--warn)" : "var(--ok)") : "var(--bad)" }}>
@@ -604,11 +623,6 @@ export function ScanClient({ employees, initialLog = [] }: { employees: Emp[]; i
                 {cams.map((c) => <option key={c.id} value={c.id}>{c.label || c.id}</option>)}
               </select>
             </div>
-          )}
-          {running && engineName && (
-            <p className="mut" style={{ fontSize: 12, margin: "8px 0 0" }}>
-              Scanner: {engineName === "native" ? "browser BarcodeDetector (fastest)" : engineName === "wasm" ? "ZXing WebAssembly" : "qr-scanner (fallback)"}
-            </p>
           )}
           {camErr && <p style={{ fontSize: 12.5, margin: "10px 0 0", color: "var(--bad)" }}>{camErr}</p>}
           <p className="mut" style={{ fontSize: 12.5, margin: "10px 0 0" }}>

@@ -28,4 +28,5 @@ export type Row = {
   emergency_contact: string | null;
   shift_id: string;
   employment_status: string;
+  gender?: string | null;
 };

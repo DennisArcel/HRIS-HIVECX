@@ -14,8 +14,11 @@ const genTemp = () => {
 const slug = (n: string) =>
   n.trim().toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean).join(".");
 
-function CredsModal({ c, created, onClose }: { c: Creds; created: boolean; onClose: () => void }) {
-  const text = `Hive HRIS sign-in\nName: ${c.name}\nUsername: ${c.user}\nTemporary password: ${c.pw}\nYou'll be asked to complete your profile and choose a new password on your first sign-in.`;
+function CredsModal({ c, created, firstLogin = true, onClose }: { c: Creds; created: boolean; firstLogin?: boolean; onClose: () => void }) {
+  const next = firstLogin
+    ? "You'll be asked to complete your profile and choose a new password on your first sign-in."
+    : "You'll be asked to choose a new password when you sign in.";
+  const text = `Hive HRIS sign-in\nName: ${c.name}\nUsername: ${c.user}\nTemporary password: ${c.pw}\n${next}`;
   const [copied, setCopied] = useState(false);
   return (
     <Modal>
@@ -153,6 +156,14 @@ export function CreateEmployeeForm({ nextCode }: { nextCode: string }) {
           </select>
         </div>
         <div>
+          <label htmlFor="aeG">Gender <span className="req">*</span></label>
+          <select id="aeG" name="g" required defaultValue="">
+            <option value="" disabled>Select…</option>
+            <option>Female</option>
+            <option>Male</option>
+          </select>
+        </div>
+        <div>
           <label htmlFor="aeJ">Date hired <span className="req">*</span></label>
           <input id="aeJ" name="j" type="date" required defaultValue={new Date().toLocaleDateString("en-CA")} />
         </div>
@@ -232,10 +243,11 @@ function Notice({ kind, title, msg, onClose }: { kind: "ok" | "bad"; title: stri
 
 type SalaryRow = Row & { salary_monthly?: number | string | null };
 
-/** Admin-only edit form for one employee. Worker type is shown but locked: it is set when the account is created. */
+/** Admin-only edit form for one employee. Saving asks for confirmation first. */
 function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Record<string, string>; onClose: () => void; onSaved: (name: string) => void }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
+  const [toSave, setToSave] = useState<FormData | null>(null); // form data waiting for confirmation
   const [ss, se] = (shifts[e.shift_id] ?? "09:00–18:00").split("–");
   const salary = Number((e as SalaryRow).salary_monthly ?? 0);
 
@@ -251,6 +263,11 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
       if (len <= 0) return setErr("The shift must end later in the same day than it starts. Overnight shifts aren't supported yet.");
       if (len < 480) return setErr(`A shift must be at least 8 hours long. This one is ${Math.floor(len / 60)} h ${len % 60} min: move the end time later or the start time earlier.`);
     }
+    setToSave(fd);
+  }
+
+  function save(fd: FormData) {
+    setToSave(null);
     start(async () => {
       try {
         const r = await updateEmployee(e.id, fd);
@@ -297,7 +314,18 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
         </div>
         <div>
           <label htmlFor="eeW">Worker type</label>
-          <input id="eeW" value={e.worker_type ?? ""} readOnly disabled aria-describedby="eeWh" />
+          <select id="eeW" name="ty" defaultValue={e.worker_type ?? "Employee"}>
+            <option>Employee</option>
+            <option>Independent contractor</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="eeG">Gender</label>
+          <select id="eeG" name="g" defaultValue={e.gender ?? ""}>
+            {!e.gender && <option value="">Not set</option>}
+            <option>Female</option>
+            <option>Male</option>
+          </select>
         </div>
         <div>
           <label htmlFor="eeJ">Date hired <span className="req">*</span></label>
@@ -311,8 +339,8 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
           <label htmlFor="eeSE">Shift ends at <span className="req">*</span></label>
           <input id="eeSE" name="se" type="time" required defaultValue={se} />
         </div>
-        <div className="hintbox full" id="eeWh">
-          Worker type is set when the account is created and can&apos;t be changed. Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
+        <div className="hintbox full">
+          Shifts must be at least 8 hours long, Monday to Friday. Changing the hire date changes when attendance and leave start counting.
         </div>
         <div>
           <label htmlFor="eeB">Birthday</label>
@@ -336,6 +364,28 @@ function EditEmployeeModal({ e, shifts, onClose, onSaved }: { e: Row; shifts: Re
         </div>
       </form>
     </Modal>
+    {toSave && (
+      <div
+        role="dialog" aria-modal="true" aria-label="Confirm changes"
+        onClick={(ev) => { ev.stopPropagation(); setToSave(null); }}
+        style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}
+      >
+        <div
+          onClick={(ev) => ev.stopPropagation()}
+          style={{ width: "min(380px, 100%)", background: "var(--panel, #181818)", border: "1px solid var(--line, #2a2a2a)", borderRadius: 20, padding: 24 }}
+        >
+          <div className="fig">CONFIRM CHANGES</div>
+          <h3 style={{ margin: "10px 0 8px" }}>Save changes to {e.full_name}?</h3>
+          <p className="mut" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
+            Their record will be updated and the edit logged in the audit trail.
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18 }}>
+            <button type="button" autoFocus onClick={() => setToSave(null)}>Cancel</button>
+            <button type="button" className="pri" onClick={() => save(toSave)}>Save</button>
+          </div>
+        </div>
+      </div>
+    )}
     {err && <Notice kind="bad" title="Couldn't save the changes" msg={err} onClose={() => setErr("")} />}
     </>
   );
@@ -351,6 +401,16 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
   const [removed, setRemoved] = useState<string | null>(null);   // name of the employee just removed, for the popup
   const [removeErr, setRemoveErr] = useState("");
   const [creds, setCreds] = useState<Creds | null>(null);
+  const [credsFirst, setCredsFirst] = useState(true);
+  const [resetFor, setResetFor] = useState<Row | null>(null);   // employee whose password reset is awaiting confirmation
+
+  function runReset(emp: Row) {
+    start(async () => {
+      const r = await resetTempPassword(emp.id);
+      if ("error" in r) setMsg(r.error);
+      else { setMsg(""); setCredsFirst(r.firstLogin ?? true); setCreds(r.creds); }
+    });
+  }
   const [msg, setMsg] = useState("");
   const [menu, setMenu] = useState<string | null>(null); // which row's "more" menu is open
   const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number }>({ right: 0 });
@@ -457,21 +517,17 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
                     </button>
                     {menu === e.id && (
                       <div className="pop" role="menu" style={{ position: "fixed", top: "auto", bottom: "auto", ...menuPos }}>
-                        {!e.profile_complete && (
-                          <button
-                            role="menuitem"
-                            onClick={() => {
-                              setMenu(null);
-                              start(async () => {
-                                const r = await resetTempPassword(e.id);
-                                if ("error" in r) setMsg(r.error);
-                                else { setMsg(""); setCreds(r.creds); }
-                              });
-                            }}
-                          >
-                            New temp password
-                          </button>
-                        )}
+                        <button
+                          role="menuitem"
+                          onClick={() => {
+                            setMenu(null);
+                            // Active employees (already set their own password) get a confirmation modal first.
+                            if (e.profile_complete) setResetFor(e);
+                            else runReset(e);
+                          }}
+                        >
+                          {e.profile_complete ? "Reset password" : "New temp password"}
+                        </button>
                         <button role="menuitem" className="bad" onClick={() => { setMenu(null); setTyped(""); setConfirm(e); }}>
                           Remove employee
                         </button>
@@ -495,6 +551,7 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
           {([
             ["Position", profile.position],
             ["Worker type", profile.worker_type],
+            ["Gender", profile.gender || "Not set"],
             ["Date hired", fmtDate(profile.hired_on)],
             ["Username", profile.username],
             ["Birthday", profile.birthday ? fmtDate(profile.birthday) : "—"],
@@ -561,7 +618,26 @@ export function EmployeeTable({ rows, shifts }: { rows: Row[]; shifts: Record<st
       {removed && <Notice kind="ok" title="Employee removed" msg={`${removed}'s account and records were deleted.`} onClose={() => setRemoved(null)} />}
       {removeErr && <Notice kind="bad" title="Couldn't remove the employee" msg={removeErr} onClose={() => setRemoveErr("")} />}
 
-      {creds && <CredsModal c={creds} created={false} onClose={() => setCreds(null)} />}
+      {resetFor && (
+        <Modal onClose={() => setResetFor(null)}>
+          <div className="fig">RESET PASSWORD</div>
+          <h3 style={{ margin: "10px 0 8px" }}>Reset {resetFor.full_name}&apos;s password?</h3>
+          <p className="mut" style={{ fontSize: 13.5, margin: "0 0 4px" }}>
+            Their current password will stop working. You&apos;ll get a temporary password to give them, and they&apos;ll choose a new one when they sign in. Their profile details stay as they are.
+          </p>
+          <div className="mact">
+            <button type="button" onClick={() => setResetFor(null)}>Cancel</button>
+            <button
+              type="button" className="pri" disabled={pending}
+              onClick={() => { const emp = resetFor; setResetFor(null); runReset(emp); }}
+            >
+              Reset password
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {creds && <CredsModal c={creds} created={false} firstLogin={credsFirst} onClose={() => setCreds(null)} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
+import { SignOutConfirm } from "@/components/SignOutConfirm";
 
 /** Sign-out button for the first-login setup shell (no sidebar there). */
 export function SignOutButton() {
@@ -10,9 +11,5 @@ export function SignOutButton() {
     redirect("/signin");
   }
 
-  return (
-    <form action={signOut}>
-      <button type="submit" className="btn">Sign out</button>
-    </form>
-  );
+  return <SignOutConfirm action={signOut} className="btn" withIcon={false} />;
 }

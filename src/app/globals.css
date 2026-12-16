@@ -1784,3 +1784,46 @@ div.day {
 .calnav button:disabled {
   opacity: 0.55;
 }
+
+/* ============ FORGOT / RESET PASSWORD ============ */
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.label-row button.lnk {
+  font-size: 12px;
+}
+.center {
+  text-align: center;
+}
+.stack {
+  display: grid;
+  gap: 13px;
+  margin-top: 14px;
+}
+a.pri.wide {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  text-align: center;
+  border-radius: 99px;
+  background: var(--ac);
+  color: var(--acx);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.pri.wide:hover {
+  background: color-mix(in srgb, var(--ac) 85%, #fff);
+}
+.login.login--single {
+  grid-template-columns: minmax(0, 440px);
+  justify-content: center;
+}
+.login__form .logo small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mut);
+}

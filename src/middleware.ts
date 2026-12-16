@@ -38,7 +38,7 @@ export async function middleware(req: NextRequest) {
   const flaky = authErr?.name === "AuthRetryableFetchError" || (authErr?.status ?? 0) >= 500;
   if (!uid) return flaky ? res : go("/signin");
 
-  const { data: me, error: meErr } = await sb.from("profiles").select("role, profile_complete").eq("id", uid).single();
+  const { data: me, error: meErr } = await sb.from("profiles").select("role, profile_complete, must_change_password").eq("id", uid).single();
   // PGRST116 = no such profile row. Any other error is a temporary failure, not a reason to sign the user out.
   if (!me) return meErr && meErr.code !== "PGRST116" ? res : go("/signin");
 
@@ -48,6 +48,8 @@ export async function middleware(req: NextRequest) {
   // first sign-in: nothing but the setup page is reachable until the profile is complete
   if (me.role === "employee" && !me.profile_complete && path !== "/employee/setup") return go("/employee/setup");
   if (me.role === "employee" && me.profile_complete && path === "/employee/setup") return go(home);
+  // HR issued a new temporary password: only choosing a new password is allowed (no profile form again)
+  if (me.must_change_password) return go("/reset-password");
   return res;
 }
 export const config = { matcher: ["/admin/:path*", "/employee/:path*", "/api/:path*"] };

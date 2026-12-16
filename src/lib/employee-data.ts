@@ -21,6 +21,7 @@ export type Profile = {
   monthly: number | null;  // monthly salary: the source of truth (hourly rate = monthly ÷ 20 days ÷ 8 hrs)
   is_ic: boolean; birthday: string | null; phone: string | null;
   address: string | null; emergency_contact: string | null; profile_complete: boolean | null;
+  gender: string | null; // Female / Male: decides which leave types the employee sees
 };
 
 export const getPortal = cache(async () => {
@@ -46,6 +47,7 @@ export const getPortal = cache(async () => {
     is_ic: data.worker_type === "Independent contractor",
     birthday: data.birthday, phone: data.phone, address: data.address, emergency_contact: data.emergency_contact,
     profile_complete: data.profile_complete,
+    gender: (data.gender as string | null) ?? null,
   };
   const { date: today, time: now } = manilaNow();
   return { sb, user, me, shift, today, now };

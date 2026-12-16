@@ -34,6 +34,7 @@ const IP: Record<string, string> = {
   bell: BELL, notif: BELL, notifications: BELL, notification: BELL,
   user: USER, profile: USER,
   x: X, close: X,
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
 };

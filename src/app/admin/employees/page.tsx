@@ -11,7 +11,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   const { data, error } = await sb
     .from("profiles")
     .select(
-      "id, employee_code, full_name, username, email, position, department, worker_type, profile_complete, hired_on, salary_semi, salary_monthly, birthday, phone, address, emergency_contact, shift_id, employment_status",
+      "id, employee_code, full_name, username, email, position, department, worker_type, profile_complete, hired_on, salary_semi, salary_monthly, birthday, phone, address, emergency_contact, shift_id, employment_status, gender",
     )
     .eq("role", "employee")
     .order("employee_code");

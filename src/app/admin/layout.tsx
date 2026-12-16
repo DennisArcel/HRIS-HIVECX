@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { signOut } from "@/app/signin/actions";
 import { SideNav, TopBar } from "@/components/admin-chrome";
-import { Icon } from "@/components/Icon";
+import { SignOutConfirm } from "@/components/SignOutConfirm";
 import { AdminMessageToaster } from "@/components/AdminMessageToaster";
 
 const ini = (n: string) =>
@@ -44,12 +44,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
               <span>{me.position ?? "Administrator"}</span>
             </span>
           </div>
-          <form action={signOut}>
-            <button suppressHydrationWarning className="ni" type="submit">
-              <Icon name="out" />
-              <span>Sign out</span>
-            </button>
-          </form>
+          <SignOutConfirm action={signOut} />
         </div>
       </aside>
       <div className="main">

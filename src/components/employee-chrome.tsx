@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Icon } from "./Icon";
+import { SignOutConfirm } from "./SignOutConfirm";
 import { ago } from "@/lib/employee-calc";
 import { markAllRead, markRead, signOut } from "@/app/employee/actions";
 
@@ -21,7 +22,6 @@ export type Noti = { id: string | number; kind: string; title: string; body: str
 
 export function SideNav({ name, role, missingDocs = 0, unreadMessages = 0 }: { name: string; role: string; missingDocs?: number; unreadMessages?: number }) {
   const path = usePathname();
-  const [pending, start] = useTransition();
   return (
     <>
       <nav className="navgrp" aria-label="Main navigation">
@@ -60,9 +60,7 @@ export function SideNav({ name, role, missingDocs = 0, unreadMessages = 0 }: { n
           <span className="av">{name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
           <span><b>{name}</b><span>{role}</span></span>
         </div>
-        <button className="ni" suppressHydrationWarning disabled={pending} onClick={() => start(() => signOut())}>
-          <Icon name="out" /><span>{pending ? "Signing out…" : "Sign out"}</span>
-        </button>
+        <SignOutConfirm action={signOut} />
       </div>
     </>
   );
