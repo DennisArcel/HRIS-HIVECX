@@ -58,7 +58,7 @@ function ShiftCard({ c, early }: { c: Ctx; early?: Early }) {
   );
 }
 
-export default async function EmployeeAttendance({ searchParams }: { searchParams: Promise<{ m?: string }> | { m?: string } }) {
+export default async function EmployeeAttendance({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const sp = await searchParams;
   const p = await getPortal();
   const c = await loadCtx(p);
